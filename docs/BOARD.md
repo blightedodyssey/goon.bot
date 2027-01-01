@@ -30,3 +30,8 @@ sheet and a seed. A "no" on any sheet goes to the front of the line.
 
 **Decided after the first live test:** the belly is seen from a tilted camera above, densely built from oversized
 things you swallowed, with our own layouts. You are not the orb in there. Who goes in is the owner's choice (pending).
+
+## The goal
+A finished game of 1 to 3 hours that is never the same twice and worth playing again after the ending. Every feature answers three questions: does it help finish the game, does it look like the paintings, does it make the next run different?
+
+What changes each run: what you ate outside decides which rooms, creatures and traps the dungeon is made of; the boss is fused from those same creatures, so its parts and attacks differ; the weapons you find; the power you keep after death. What changes after the ending: it has to open something new, not only repeat harder.

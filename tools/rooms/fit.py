@@ -21,7 +21,8 @@ def align(grey, paint, out):
                 for d in (-1, 1):
                     q = list(best); q[k] += d*step[k]; v = score(q)
                     if v > s: s, best, moved = v, q, True
-    warp(p, *best).save(out); print('match %.3f -> %.3f' % (first, s), 'scale %.4f %.4f shift %d %d' % tuple(best))
+    a = np.pad(np.asarray(p), ((60, 60), (60, 60), (0, 0)), 'edge'); big = Image.fromarray(a); sx, sy, dx, dy = best   # no black rim where the picture shrank
+    big.transform((W, H), Image.AFFINE, (1/sx, 0, 60+W/2-(W/2+dx)/sx, 0, 1/sy, 60+H/2-(H/2+dy)/sy), Image.BICUBIC).save(out); print('match %.3f -> %.3f' % (first, s), 'scale %.4f %.4f shift %d %d' % tuple(best))
 def grid(n):
     w = 1/(n-(n-1)*.25); return [(r, c, c*w*.75, r*w*.75, w) for r in range(n) for c in range(n)]
 def cut(paint, folder, n=2):
