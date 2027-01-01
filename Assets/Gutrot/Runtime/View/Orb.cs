@@ -136,6 +136,17 @@ namespace Gutrot
         public void Bloom() => _skin.Regrow(Look.Honey);
         public void Nudge(Vector3 at) => Position = new Vector3(at.x, Position.y, at.z);
 
+        /// <summary>Back where you were: everything you had eaten, and what it made of you.</summary>
+        public void Wake(SaveFile save)
+        {
+            foreach (Morsel m in save.Eaten)
+            {
+                _belly.Show(Map.Add(m, out Room near), 0f);
+                _belly.Redraw(near);
+            }
+            Grow(save.Radius, 0, save.Powers);
+        }
+
         /// <summary>Years in one moment: a size, a belly with that many meals, and powers.</summary>
         public void Grow(float radius, int meals, params Power[] powers)
         {

@@ -54,6 +54,8 @@ namespace Gutrot
 
         public IReadOnlyList<Room> Rooms => _order;
         public int Meals => _meals.Count;
+        /// <summary>Everything still in you, oldest first. Adding it to an empty map with the same seed grows this belly again.</summary>
+        public Morsel[] Eaten => _meals.ConvertAll(m => m.Food).ToArray();
         public Room At(Hex cell) => _rooms.TryGetValue(cell, out var r) ? r : null;
 
         /// <summary>

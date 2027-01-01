@@ -7,6 +7,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.TextCore.LowLevel;
+using UnityEngine.TextCore.Text;
 using UnityEngine.UIElements;
 
 namespace Gutrot.EditorTools
@@ -69,12 +71,34 @@ namespace Gutrot.EditorTools
             foreach (VolumeComponent c in post.components) AssetDatabase.AddObjectToAsset(c, post);
             EditorUtility.SetDirty(post);
 
+            Letters();
+
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             new GameObject("Gutrot").AddComponent<Game>();
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
             AssetDatabase.SaveAssets();
             Debug.Log("MAKE: setup done, theme " + (panel.themeStyleSheet != null));
+        }
+
+        /// <summary>Every letter the game uses, drawn here once. Drawn at every start instead, one start in four had broken words.</summary>
+        static void Letters()
+        {
+            const string path = Res + "Letters.asset";
+            AssetDatabase.DeleteAsset(path);
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            FontAsset letters = FontAsset.CreateFontAsset(font, 64, 6, GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, false);
+            var all = new System.Text.StringBuilder("\u00b7");
+            for (char c = ' '; c <= '~'; c++) all.Append(c);
+            bool whole = letters.TryAddCharacters(all.ToString(), out string missing);
+            letters.atlasPopulationMode = AtlasPopulationMode.Static;
+            AssetDatabase.CreateAsset(letters, path);
+            letters.atlasTexture.name = "Letters Atlas";
+            letters.material.name = "Letters Material";
+            AssetDatabase.AddObjectToAsset(letters.atlasTexture, letters);
+            AssetDatabase.AddObjectToAsset(letters.material, letters);
+            EditorUtility.SetDirty(letters);
+            Debug.Log($"MAKE: {letters.characterTable.Count} letters, whole {whole}, missing '{missing}'");
         }
 
         [MenuItem("Gutrot/Build Linux")]

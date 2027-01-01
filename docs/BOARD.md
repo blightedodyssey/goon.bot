@@ -15,10 +15,11 @@ after the opening. The aim is an hour of real content for a person.
 | Slice 6: the long dark | [PLAYTEST6.md](PLAYTEST6.md) | `tools/play.sh slice-6 -seed 3 -prelude 0` |
 | Slice 7: the ending | [PLAYTEST7.md](PLAYTEST7.md) | `tools/play.sh slice-7 -seed 75 -prelude 0 -evening 5` |
 | Slice 9: it wakes up inside | [PLAYTEST9.md](PLAYTEST9.md) | `tools/play.sh slice-9 -prelude 0 -size 2.3 -evening 1` |
+| Slice 10: saving | [PLAYTEST10.md](PLAYTEST10.md) | `tools/play.sh slice-10` |
 
 | Next | Waiting behind it |
 |---|---|
-| Saving, then new creatures and rooms | Menus, music, polish |
+| New creatures and rooms | Settings menu (written, parked), music, polish |
 
 **Not now:** menus, saving, settings, music, final art, Windows packaging, trailer.
 

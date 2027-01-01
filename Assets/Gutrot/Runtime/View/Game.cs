@@ -32,6 +32,9 @@ namespace Gutrot
         int _dives, _won, _fedAt;
         const float SafeLook = 3f;
         float _looked;
+        string _save;
+        float _saveIn = 20f, _back;
+        bool _sure, _ended;
         bool _tamed;
         int _thrown;
         float _told;
@@ -47,9 +50,20 @@ namespace Gutrot
         void Awake()
         {
             _it = this;
+            _slice = (int)Arg("-slice", 99f);
+            // Anything that sets up a test starts clean and leaves your own life alone.
+            bool test = Array.Exists(new[] { "-seed", "-pilot", "-slice", "-evening", "-size", "-rot" }, a => Text(a) != null);
+            _save = Arg("-save", test ? 0f : 1f) > 0f && _slice > 9 ? Text("-savefile") ?? System.IO.Path.Combine(Application.persistentDataPath, "life.json") : null;
+            SaveFile old = _save != null && _carry == null ? SaveFile.Read(_save) : null;
+            if (old != null)
+            {
+                _nextSeed = old.Seed;
+                if (old.Eaten.Length == 0) { _carry = new Life { Radius = old.Base, Kept = old.Powers, Won = old.Won, Bursts = old.Bursts, Evening = old.Evening, Clock = old.Clock }; old = null; }
+                _back = 4f;
+                _storyTold = true;
+            }
             int seed = _nextSeed != 0 ? _nextSeed : (int)Arg("-seed", Environment.TickCount & 0xffff);
             _seed = seed;
-            _slice = (int)Arg("-slice", 99f);
             UnityEngine.Random.InitState(seed);
             QualitySettings.vSyncCount = 1;
 
@@ -59,6 +73,12 @@ namespace Gutrot
             bool fresh = _carry == null;
             _life = _carry ?? new Life { Radius = Growth.StartRadius, Evening = Mathf.Clamp((int)Arg("-evening", 1f) - 1, 0, Evening.All.Length - 1) };
             _carry = null;
+            if (old != null)
+            {
+                fresh = false;
+                _life = new Life { Radius = old.Base, Won = old.Won, Bursts = old.Bursts, Evening = old.Evening, Clock = old.Clock };
+                _dives = old.Dives;
+            }
             _evening = Evening.All[_life.Evening];
             Ground.Shift = _evening.Shift;
             Ground.Steep = _evening.Steep;
@@ -79,7 +99,8 @@ namespace Gutrot
             // Jumping straight to a later evening gives you what you would roughly have by then.
             if (fresh && _life.Evening > 0)
                 for (int i = 0; i < _life.Evening + 1; i++) _orb.Powers.Add(new Power((FoodKind)((seed + i * 2) % 6), i < 2 ? Tier.Ripe : Tier.Rotten));
-            if (!fresh || _life.Evening > 0) _orb.Grow(_life.Radius, _life.Evening > 0 ? 3 : 0, _life.Kept);
+            if (old != null) _orb.Wake(old);
+            else if (!fresh || _life.Evening > 0) _orb.Grow(_life.Radius, _life.Evening > 0 ? 3 : 0, _life.Kept);
             if (!prelude) { _sky = new GameObject("Sky").AddComponent<Sky>(); _sky.Build(_evening, _orb, _meadow, seed); }
             if (Arg("-size", 0f) > 0f) _orb.Grow(Arg("-size", 0f), 30);
             _orb.Fragile = Arg("-fragile", 0f) > 0f;
@@ -116,7 +137,15 @@ namespace Gutrot
 
             bool resting = _paused;
             if (want.Pause) SetPaused(!_paused);
-            if (want.Restart && (_paused || _finale > 3f && Last || _finish != null && _finish.Over)) { Restart(); return; }
+            if (want.Restart && _paused && _save != null && _prelude == null && !_ended && !_sure) { _sure = true; want.Restart = false; }
+            if (want.Restart && (_paused || _finale > 3f && Last || _finish != null && _finish.Over))
+            {
+                if (_save != null && _prelude == null) SaveFile.End(_save);
+                Restart();
+                return;
+            }
+            if (_finish != null && _finish.Over && !_ended) { _ended = true; if (_save != null) SaveFile.End(_save); }
+            if (!_paused && (_saveIn -= real) < 0f) Save();
             // Holding swallow is how you play, so only a fresh press wakes the game up.
             if (_paused && want.Swallow && !_held && !want.Pause && Application.isFocused) SetPaused(false);
             _fresh = want.Swallow && !_held && !resting;
@@ -199,6 +228,24 @@ namespace Gutrot
             _pilot?.Dived(_dive, _orb);
             Destroy(_dive.gameObject);
             _dive = null;
+            Save();
+        }
+
+        /// <summary>Where you are, if this is a moment you could come back to.</summary>
+        void Save()
+        {
+            _saveIn = 20f;
+            if (_save == null || _ended || _prelude != null || _dive != null || _finale >= 0f || _burst >= 0f || _orb.HasBurst || _orb.Map.Meals == 0 || _finish != null && _finish.Done) return;
+            var s = new SaveFile { Evening = _life.Evening, Won = _won, Bursts = _life.Bursts, Dives = _dives, Clock = _life.Clock, Base = _life.Radius, Radius = _orb.Radius, Seed = _seed };
+            s.Powers = System.Linq.Enumerable.ToArray(_orb.Powers.Held);
+            s.Eaten = _orb.Map.Eaten;
+            s.Write(_save);
+        }
+
+        /// <summary>The next life starts in a world nobody has seen yet.</summary>
+        void Save(Life l)
+        {
+            if (_save != null) new SaveFile { Evening = l.Evening, Won = l.Won, Bursts = l.Bursts, Clock = l.Clock, Base = l.Radius, Radius = l.Radius, Powers = l.Kept }.Write(_save);
         }
 
         /// <summary>Since slice 9 an old one is not beaten when it is swallowed.</summary>
@@ -229,6 +276,7 @@ namespace Gutrot
         void Onward()
         {
             _carry = new Life { Radius = Growth.StartRadius * 1.1f, Kept = System.Linq.Enumerable.ToArray(_orb.Powers.Held), Won = _won, Bursts = _life.Bursts, Clock = _life.Clock, Evening = _life.Evening + 1 };
+            Save(_carry);
             _pilot?.NextLife();
             Restart();
         }
@@ -245,10 +293,11 @@ namespace Gutrot
             if (_finale > 5f && !Last) _hud.Cover(Mathf.Clamp01((_finale - 5f) / 1.5f));
             if (_finish != null && _finish.Cover > 0f) _hud.Cover(_finish.Cover);
             bool bigEnough = _meadow.Goal != null && _orb.Powers.CanSwallow(_orb.Radius, _meadow.Goal.Size);
-            if (_paused) { big = "resting"; small = Hands.Pad ? "START: keep eating  ·  SELECT: new world" : "Esc or click: keep eating  ·  R: new world  ·  F10: quit"; if (_prelude != null) small = Hands.Pad ? "START: go on  ·  SELECT: skip the opening" : "Esc or click: go on  ·  R: skip the opening  ·  F10: quit"; }
+            if (_paused) { big = "resting"; small = Hands.Pad ? "START: keep eating  ·  SELECT: new world" : "Esc or click: keep eating  ·  R: new world  ·  F10: quit"; if (_save != null && _prelude == null) small = (_sure ? (Hands.Pad ? "SELECT" : "R") + " again: lose all of this and start over" : "saved  ·  " + small.Replace("new world", "start over")); if (_prelude != null) small = Hands.Pad ? "START: go on  ·  SELECT: skip the opening" : "Esc or click: go on  ·  R: skip the opening  ·  F10: quit"; }
             else if (_prelude != null) { hint = _prelude.Hint; big = _prelude.Big; small = _prelude.Small; }
             else if (_dive != null) hint = _dive.Hint;
             else if (_finish != null && _finish.Done) { hint = _finish.Hint; big = _finish.Big; small = _finish.Small; }
+            else if (_back > 0f) { _back -= real; big = _evening.Name; small = "you are still here  ·  and still hungry"; }
             else if (_told > 0f) { _told -= real; Hail(out big, out small); }
             else if (_finale > 7f && !Last) { big = Evening.All[_life.Evening + 1].Name; small = _finale > 8f ? Evening.All[_life.Evening + 1].Line : ""; }
             else if (Wakes && !_tamed && _finale > (_thrown > 0 ? 1.6f : 3.2f)) { big = _thrown > 0 ? "Once more." : "It is awake in there."; small = _thrown > 0 ? "lose again and you burst" : ""; }
@@ -285,6 +334,7 @@ namespace Gutrot
                 Power? one = _orb.Powers.KeepOne(new System.Random(_seed * 13 + _life.Bursts));
                 _life.Kept = one.HasValue ? new[] { one.Value } : new Power[0];
                 _life.Won = _won;
+                if (_prelude == null) Save(_life);
                 Debug.Log($"PILOT: burst {_life.Bursts}, back to {_life.Radius:0.00}, kept {(_life.Kept.Length > 0 ? _life.Kept[0].Tier + " " + _life.Kept[0].Name : "nothing")}");
             }
             _burst += real;
@@ -351,11 +401,14 @@ namespace Gutrot
             if (k != null && k.f10Key.wasPressedThisFrame) Application.Quit();
         }
 
+        void OnApplicationQuit() { if (_orb != null) Save(); }
         void OnApplicationFocus(bool focused) { if (!focused && _pilot == null && _orb != null) SetPaused(true); }
 
         void SetPaused(bool paused)
         {
             _paused = paused;
+            _sure = false;
+            if (paused) Save();
             AudioListener.pause = paused;
             Cursor.lockState = paused ? CursorLockMode.None : CursorLockMode.Locked;
         }

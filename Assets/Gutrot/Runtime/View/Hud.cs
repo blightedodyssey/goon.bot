@@ -22,7 +22,12 @@ namespace Gutrot
             VisualElement root = doc.rootVisualElement;
             root.style.flexGrow = 1;
             root.pickingMode = PickingMode.Ignore;
-            if (Letters() != null) root.style.unityFontDefinition = FontDefinition.FromSDFFont(Letters());
+            // Drawn once, by Make.Letters, and kept as a file.
+            // The newer text generator cannot read such a file, and drew broken words on one start in four.
+            root.style.unityTextGenerator = TextGeneratorType.Standard;
+            var letters = Resources.Load<UnityEngine.TextCore.Text.FontAsset>("Letters");
+            if (letters != null) root.style.unityFontDefinition = FontDefinition.FromSDFFont(letters);
+            else Debug.LogWarning("PILOT: no letters, run ./build.sh setup");
 
             _shade = Box(root, 0, 0, 0, 0, new Color(0.1f, 0.14f, 0.18f, 0.55f));
             _shade.style.opacity = 0;
@@ -66,22 +71,6 @@ namespace Gutrot
 
         /// <summary>What the bar counts. Null is how big you are.</summary>
         public void Bar(string name) { name ??= _goalName; if (_goal.text != name) _goal.text = name; }
-
-        static UnityEngine.TextCore.Text.FontAsset _letters;
-
-        /// <summary>Every letter the game uses, drawn once at the start. Letters added one by one sometimes went missing.</summary>
-        static UnityEngine.TextCore.Text.FontAsset Letters()
-        {
-            if (_letters != null) return _letters;
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            _letters = UnityEngine.TextCore.Text.FontAsset.CreateFontAsset(font, 64, 6, UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 1024, 1024);
-            if (_letters == null) { Debug.LogWarning("PILOT: no font atlas"); return null; }
-            var all = new System.Text.StringBuilder("·");
-            for (char c = ' '; c <= '~'; c++) all.Append(c);
-            if (!_letters.TryAddCharacters(all.ToString(), out string missing)) Debug.LogWarning("PILOT: letters missing: " + missing);
-            _letters.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            return _letters;
-        }
 
         static void Round(VisualElement e, float r)
         {
