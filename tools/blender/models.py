@@ -2,6 +2,7 @@
 import math
 from mathutils import Quaternion
 from common import *
+from common import _hex
 
 sin, cos, pi = math.sin, math.cos, math.pi
 
@@ -437,5 +438,122 @@ def rib(_):
     return k
 
 
+BELL, MINT, ASH = _hex(0x8C9CFF), _hex(0x86E3B4), _hex(0xB9A6C9)
+
+
+def tidebell(v):
+    """A jellyfish that thinks it is a church bell: a scalloped skirt, a clapper, and a sleepy face."""
+    k = Kit()
+    folds, flare, tall = [(8, 1.0, 1.0), (6, 0.88, 1.2), (9, 1.08, 0.84)][v]
+
+    def skirt(p):
+        a, r = math.atan2(p.z, p.x), math.hypot(p.x, p.z)
+        low = 1 - smooth(-0.75, 0.1, p.y)
+        r2 = r * flare * (1 + 0.09 * low * cos(folds * a))
+        return polar(a, r2, p.y * tall - 0.09 * low * cos(folds * a) + 0.05)
+
+    def paint(p, t):
+        a = math.atan2(p.z, p.x)
+        rim = 1 - smooth(-0.72, -0.5, p.y / tall)
+        c = mix(mix(BELL, PLUM, 0.35), mix(BELL, WHITE, 0.25), smooth(-0.6, 0.9, p.y))
+        c = mix(c, WHITE, 0.25 * max(0, cos(folds * a)) * smooth(-0.6, 0.3, p.y))
+        return tone(mix(c, BUTTER, 0.75 * rim), 0.1 + 0.45 * rim + 0.15 * smooth(0.5, 1, p.y))
+    k.rev([(0, -0.3), (0.5, -0.42), (0.84, -0.68), (0.98, -0.72), (0.9, -0.5), (0.72, -0.1), (0.66, 0.3), (0.5, 0.66),
+           (0.24, 0.86), (0, 0.9)], folds * 4, paint, skirt)
+    for s_ in (-1, 1):
+        y = 0.16 * tall
+        k.stroke([(s_ * 0.25 - 0.1, y + 0.03), (s_ * 0.25, y - 0.05), (s_ * 0.25 + 0.1, y + 0.03)], 0.032, tone(NIGHT, 0, 0.5), 4)
+        k.ball(k.front(s_ * 0.4, y - 0.14)[0], (0.08, 0.05, 0.03), tone(mix(SKIN, FLESH, 0.2), 0.15), 6, 2)
+    k.ball(k.front(0, 0.0)[0], (0.05, 0.065, 0.04), tone(NIGHT, 0, 0.5), 6, 3)
+    k.ball((0, -0.68 * tall, 0), (0.2, 0.24, 0.2), tone(HONEY, 0.9), 9, 5)
+    for i in range(folds // 2):
+        a = i * TAU / (folds // 2) + 0.4
+        k.tube(lambda t: polar(a + 0.5 * sin(t * 4 + i), 0.5 - 0.08 * t, -0.45 - 0.55 * t), lambda t: 0.055 - 0.035 * t,
+               lambda p, t: tone(mix(BELL, BUTTER, t), 0.2 + 0.5 * t), 7, 5)
+    top = 0.9 * tall + 0.05
+    k.tube(lambda t: V((0.16 * cos(pi * t), top - 0.04 + 0.2 * sin(pi * t), 0)), lambda t: 0.055, tone(mix(BELL, PLUM, 0.5), 0.1), 8, 6)
+    return k
+
+
+def sneezel(v):
+    """Round, mint green, and holding it in. The cheeks say it will not hold for long."""
+    k = Kit()
+    wide, tall = [(1.0, 0.9), (0.9, 1.02), (1.06, 0.82)][v]
+
+    def body(p):
+        q = V((p.x * wide, p.y * tall, p.z * 0.95))
+        cheek = math.exp(-((abs(q.x) - 0.5) ** 2 + (q.y + 0.12) ** 2) * 9) * smooth(0.1, 0.7, q.z)
+        return q + V((math.copysign(0.14 * cheek, q.x), 0, 0.16 * cheek)) - V((0, 0.08, 0))
+
+    def paint(p, t):
+        belly = math.exp(-(p.x ** 2 + (p.y + 0.55) ** 2) * 3) * smooth(0, 0.6, p.z)
+        spots = smooth(0.25, 0.5, nz(p, 4.5, v * 3)) * smooth(0.5, -0.2, p.z)
+        c = mix(mix(MINT, LEAF, 0.3), mix(MINT, WHITE, 0.3), smooth(-0.6, 0.8, p.y))
+        return tone(mix(mix(c, BUTTER, 0.65 * belly), PLUM, 0.4 * spots), 0.06)
+    k.rev([(sin(i * pi / 13) * 0.86, -cos(i * pi / 13) * 0.86) for i in range(14)], 22, paint, body)
+    nose = k.front(0, 0.02)[0]
+    for s_ in (-1, 1):
+        # Eyes squeezed shut, the way you do.
+        x = s_ * 0.3
+        k.stroke([(x - s_ * 0.11, 0.3), (x + s_ * 0.05, 0.2)], 0.034, tone(NIGHT, 0, 0.5), 4)
+        k.stroke([(x - s_ * 0.11, 0.12), (x + s_ * 0.05, 0.2)], 0.034, tone(NIGHT, 0, 0.5), 4)
+        k.ball(k.front(s_ * 0.55, -0.16)[0], (0.15, 0.1, 0.05), tone(mix(SKIN, FLESH, 0.3), 0.25), 8, 3)
+        k.ball((s_ * 0.34, -0.84 * tall, 0.1), (0.2, 0.12, 0.28), tone(mix(MINT, PLUM, 0.5)), 8, 3)
+    k.ball(nose + V((0, 0, 0.05)), (0.17, 0.14, 0.17), tone(mix(SKIN, HONEY, 0.3), 0.3), 9, 5)
+    for s_ in (-1, 1):
+        k.ball(k.front(s_ * 0.06, -0.02)[0], (0.028, 0.035, 0.02), tone(NIGHT, 0, 0.6), 5, 2)
+    k.stroke([(-0.12, -0.25), (-0.04, -0.21), (0.04, -0.26), (0.12, -0.22)], 0.026, tone(NIGHT, 0, 0.5), 6)
+    # A fuse of a tuft.
+    lean = [0.18, -0.24, 0.05][v]
+    for i in range(3):
+        a = (i - 1) * 0.5 + lean
+        base = k.hit((0.1 * (i - 1), 3, 0), (0, -1, 0))[0] - V((0, 0.05, 0))
+        tip = base + V((sin(a) * 0.42, cos(a) * (0.5 if i == 1 else 0.34), -0.05))
+        k.tube(lambda t: base.lerp(tip, t) + V((0.06 * sin(t * 5), 0, 0)), lambda t: 0.075 * (1 - t) + 0.02,
+               lambda p, t: tone(mix(LEAF, HONEY, t), 0.9 * t), 5, 5)
+    return k
+
+
+def hushmoth(v):
+    """A plush moth that hopes you have not seen it. Big eyes, and bigger ones on its wings."""
+    k = Kit()
+    spread, droop = [(1.0, 0.1), (0.86, -0.12), (1.08, 0.28)][v]
+
+    def fur(p, t):
+        stripe = 0.5 + 0.5 * sin(t * 26)
+        return tone(mix(mix(ASH, PLUM, 0.25), mix(ASH, WHITE, 0.4), stripe), 0.05)
+    k.tube(lambda t: V((0, 0.18 - 0.5 * t, 0.32 - 0.8 * t)), lambda t: 0.3 * (0.55 + 0.6 * sin(pi * (0.25 + 0.6 * t))) * (1 + 0.06 * sin(t * 26)),
+           fur, 11, 9, cap=0.5)
+    k.ball((0, 0.34, 0.45), (0.34, 0.31, 0.3), tone(mix(ASH, WHITE, 0.3), 0.05), 10, 5)
+    for i in range(10):
+        a = i * TAU / 10
+        k.ball((0.24 * cos(a), 0.1 + 0.06 * sin(a), 0.3 + 0.2 * sin(a)), 0.12, tone(mix(WHITE, BUTTER, 0.4), 0.08), 6, 3)
+    for s_ in (-1, 1):
+        k.eye(s_ * 0.15, 0.36, 0.105)
+        k.ball(k.front(s_ * 0.24, 0.24)[0], (0.05, 0.03, 0.02), tone(mix(SKIN, FLESH, 0.2), 0.15), 6, 2)
+        root = V((s_ * 0.13, 0.58, 0.45))
+        k.tube(lambda t: root + V((s_ * (0.5 * t), 0.5 * t - 0.25 * t * t, 0.1 * t)), lambda t: (0.02 + 0.07 * sin(pi * t), 0.02),
+               lambda p, t: tone(mix(PLUM, ASH, t), 0.1), 8, 5, hint=(0, 0, 1))
+        # Two wings a side, each a flat leaf with an eye on it.
+        for big, (reach, up, back, w) in enumerate([(0.72, -0.42 - droop, -0.42, 0.28), (1.12 * spread, 0.34 - droop, -0.1, 0.44)]):
+            base, tip = V((s_ * 0.16, 0.05 + 0.1 * big, 0.05)), V((s_ * reach, up, back))
+
+            def wing(t, base=base, tip=tip):
+                return base.lerp(tip, t) + V((0, 0.14 * sin(pi * t), 0))
+
+            def paint(p, t, mid=wing(0.62), w=w, big=big):
+                d = (p - mid).length / w
+                c = mix(mix(ASH, PLUM, 0.55), ASH, smooth(0, 0.5, t))
+                c = mix(c, BUTTER, 0.8 * smooth(0.86, 1.0, t))
+                if d < 0.62:
+                    c, g = (NIGHT * 0.6, 0) if d < 0.3 else (HONEY, 0.8)
+                    return tone(c, g)
+                return tone(c, 0.05 + 0.25 * smooth(0.86, 1, t))
+            k.tube(wing, lambda t, w=w: (w * (sin(pi * min(1, t * 0.72 + 0.1)) ** 0.8) + 0.02, 0.035), paint, 11, 8, hint=(0, 0.35, 1))
+    k.ball((0, -0.36, -0.55), 0.13, tone(HONEY, 0.7), 7, 4)
+    return k
+
+
 ALL = {"Puffcap": (puffcap, 3), "Pebblet": (pebblet, 3), "Dewbead": (dewbead, 3), "Ribcurl": (ribcurl, 3),
-       "Thornbud": (thornbud, 3), "Glowgrub": (glowgrub, 3), "OldTooth": (old_tooth, 1), "Pod": (pod, 1), "Rib": (rib, 1)}
+       "Thornbud": (thornbud, 3), "Glowgrub": (glowgrub, 3), "OldTooth": (old_tooth, 1), "Pod": (pod, 1), "Rib": (rib, 1),
+       "Tidebell": (tidebell, 3), "Sneezel": (sneezel, 3), "Hushmoth": (hushmoth, 3)}

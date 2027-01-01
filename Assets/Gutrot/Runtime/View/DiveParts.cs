@@ -19,6 +19,7 @@ namespace Gutrot
         }
 
         const float Hover = 0.85f;
+        static readonly Color Mist = Color.Lerp(Look.Mint, Color.white, 0.55f);
 
         readonly Dictionary<DivePart, View> _views = new Dictionary<DivePart, View>();
         readonly List<View> _gone = new List<View>();
@@ -75,7 +76,7 @@ namespace Gutrot
             var v = new View { Part = p, Cold = DiveShapes.Part(p.Kind), Hot = DiveShapes.Hot(p.Kind), Show = p.Reach, Reach = p.Reach };
             v.At = Make(p.Kind.ToString(), _parent, v.Cold, Look.Solid, p.Kind != PartKind.Pool);
             v.Body = v.At.GetComponent<MeshFilter>();
-            Mesh mark = p.Kind == PartKind.Jaw ? DiveShapes.Disc() : p.Kind == PartKind.Stone ? DiveShapes.Wedge() : p.Kind == PartKind.Tooth || p.Kind == PartKind.Fang || p.Kind == PartKind.Arm ? DiveShapes.Lane() : p.Kind == PartKind.Drop ? DiveShapes.Part(PartKind.Wave) : null;
+            Mesh mark = p.Kind == PartKind.Jaw || p.Kind == PartKind.Bell || p.Kind == PartKind.Fizz ? DiveShapes.Disc() : p.Kind == PartKind.Stone ? DiveShapes.Wedge() : p.Kind == PartKind.Tooth || p.Kind == PartKind.Fang || p.Kind == PartKind.Arm ? DiveShapes.Lane() : p.Kind == PartKind.Drop ? DiveShapes.Part(PartKind.Wave) : null;
             if (mark != null) v.Mark = Make("Mark", _parent, mark, Look.Inside, false);
             if (p.Edible || p.Kind == PartKind.Jaw || p.Kind == PartKind.Fang || p.Kind == PartKind.Lamp) v.Halo = Make("Halo", _parent, DiveShapes.Ring(p.Kind == PartKind.Jaw), Look.Inside, false);
             return v;
@@ -148,6 +149,9 @@ namespace Gutrot
                 case PartKind.Fang: case PartKind.Drop: case PartKind.Wave: case PartKind.Bead: case PartKind.Maw: case PartKind.Arm: case PartKind.Lamp: case PartKind.Ember:
                     Old(v, p, room, rule as BossRule, warn, here && visible, ref at, ref turn, ref size, ref hot);
                     break;
+                case PartKind.Bell: case PartKind.Fizz: case PartKind.Crust: case PartKind.Moth: case PartKind.Mote:
+                    Guest(v, p, room, rule, warn, here, ref at, ref turn, ref size, ref hot, ref visible);
+                    break;
                 case PartKind.Tooth:
                     Tooth(v, p, room, (OldToothRule)rule, warn, here, ref at, ref turn, ref size);
                     break;
@@ -211,6 +215,69 @@ namespace Gutrot
             Sfx.Tonk(2.4f);
             Game.Shake(0.4f);
             Fx.Puff(World(at + p.Facing * p.Size), Look.Bone, 12, 0.25f, 5f);
+        }
+
+        /// <summary>What lives in the rooms of the later evenings.</summary>
+        void Guest(View v, DivePart p, DiveRoom room, RoomRule rule, float warn, bool here, ref Vector3 at, ref Quaternion turn, ref Vector3 size, ref bool hot, ref bool visible)
+        {
+            Vector3 floor = room.Centre + p.At;
+            float time = Time.time;
+            bool rang = p.Mood > v.Hits;
+            v.Hits = p.Mood;
+            switch (p.Kind)
+            {
+                case PartKind.Bell:
+                    var bells = (TidebellRule)rule;
+                    int which = rule.Parts.IndexOf(p);
+                    if (rang) v.Jolt = 1f;
+                    // It draws breath, then swings. While it is quiet they all lean in and listen.
+                    bool listening = bells.Next >= 0;
+                    turn *= Quaternion.Euler(Mathf.Sin(v.Jolt * 14f) * v.Jolt * 26f + (listening ? 14f + Mathf.Sin(time * 3f) * 4f : 0f), 0f, 0f);
+                    size = new Vector3(1f + warn * 0.25f - v.Jolt * 0.1f, 1f + warn * 0.35f + v.Jolt * 0.2f, 1f + warn * 0.25f - v.Jolt * 0.1f) * (p.Size * 1.15f);
+                    at = floor + Vector3.up * (size.y * 0.95f + 0.25f + Mathf.Sin(time * 1.7f + which) * 0.1f);
+                    hot = warn > 0f;
+                    Place(v.Mark, here && warn > 0f, floor + Vector3.up * 0.1f, Quaternion.identity, new Vector3(1f, 1f, 1f) * (TidebellRule.Boom * Mathf.Max(0.15f, warn)));
+                    if (!rang || !here) break;
+                    Sfx.Bell(which);
+                    Fx.Puff(World(at), Look.Bell, listening || p.Reach >= 1f ? 26 : 14, 0.16f, listening || p.Reach >= 1f ? 4f : 8f);
+                    if (!listening && p.Reach < 1f) Game.Shake(0.15f);
+                    break;
+                case PartKind.Fizz:
+                    at.y = p.Size * 1.1f + Mathf.Abs(Mathf.Sin(time * 7f + p.Size)) * (warn > 0f ? 0f : 0.22f);
+                    turn *= Quaternion.Euler(warn * -18f, 0f, warn > 0f ? Mathf.Sin(time * 50f) * 4f * warn : Mathf.Sin(time * 7f) * 9f);
+                    size *= 1.25f + warn * 0.9f;
+                    Place(v.Mark, here && warn > 0f && !p.Gone, floor + Vector3.up * 0.1f, Quaternion.identity, Vector3.one * SneezelRule.Blast);
+                    if (!rang || !here) break;
+                    Fx.Puff(World(at), Mist, 34, 0.22f, 9f);
+                    Sfx.Pop(1f);
+                    Game.Shake(0.35f);
+                    break;
+                case PartKind.Crust:
+                    at = floor;
+                    visible &= p.Reach < 1f;
+                    size *= 1.1f + Mathf.Sin(time * 2f + p.At.x) * 0.02f;
+                    if (!here || p.Reach <= v.Reach) break;
+                    Fx.Puff(World(floor + Vector3.up), Mist, 40, 0.3f, 8f);
+                    Sfx.Tonk(1.6f);
+                    Game.Freeze(0.08f);
+                    Game.Shake(0.5f);
+                    break;
+                case PartKind.Moth:
+                    var moths = (HushmothRule)rule;
+                    bool flies = moths.Awake && p.Reach < 1f, home = (p.At - moths.PerchOf(p)).sqrMagnitude < 0.1f;
+                    float flap = flies ? 24f : home ? 2f : 9f;
+                    size = new Vector3(0.75f + Mathf.Abs(Mathf.Sin(time * flap + p.At.x)) * 0.5f, 1f, 1f) * (p.Size * 1.8f);
+                    at = floor + Vector3.up * (p.Reach >= 1f && !rule.Solved ? 0.5f : 1.1f + Mathf.Sin(time * 3f + p.At.z) * 0.15f);
+                    if (p.Reach >= 1f) turn *= Quaternion.Euler(0f, 0f, rule.Solved ? 0f : Mathf.Sin(time * 5f) * 25f);
+                    hot = flies && warn > 0.25f;
+                    break;
+                case PartKind.Mote:
+                    at.y = 0.8f + Mathf.Sin(time * 2f + p.At.x) * 0.15f;
+                    turn = Quaternion.Euler(time * 30f, time * 50f, 0f);
+                    size *= 1.15f;
+                    hot = false;
+                    break;
+            }
         }
 
         /// <summary>An old one and everything it throws.</summary>

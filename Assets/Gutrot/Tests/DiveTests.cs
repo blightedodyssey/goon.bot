@@ -154,6 +154,72 @@ namespace Gutrot.Tests
             return t;
         }
 
+        [Test]
+        public void TheLaterRoomsCanBeFinished([Values(FoodKind.Tidebell, FoodKind.Sneezel, FoodKind.Hushmoth)] FoodKind kind, [Values(1, 2, 3, 4)] int level)
+        {
+            int hits = 0;
+            float all = 0f;
+            for (int seed = 0; seed < 6; seed++)
+            {
+                DiveRun run = new DiveRun(Plan(seed, 7, kind, level));
+                var bot = new DiveBot(run, run.Plan.Heart) { Solve = true };
+                DiveRoom room = run.Room;
+                float t = 0f;
+                for (; t < 90f && !run.RuleOf(room).Solved; t += Dt)
+                {
+                    bot.Watch(Dt);
+                    DiveControls c = bot.Think();
+                    run.Tick(Dt, c);
+                    Assert.AreEqual(room, run.Room, "left before it was done");
+                }
+                Assert.IsTrue(run.RuleOf(room).Solved, $"seed {seed} not finished, hits {run.Hits}");
+                hits += run.Hits;
+                all += t;
+            }
+            TestContext.WriteLine($"{kind} level {level}: {all / 6f:0} s each, {hits} hits in 6");
+            Assert.LessOrEqual(hits, 6);
+            Assert.Greater(all / 6f, 3f);
+        }
+
+        [Test]
+        public void AWholeBellyOfNewcomersCanBeCrossed([Values(FoodKind.Tidebell, FoodKind.Sneezel, FoodKind.Hushmoth)] FoodKind kind, [Values] bool solve)
+        {
+            for (int seed = 0; seed < 10; seed++)
+            {
+                DiveRun run = new DiveRun(Plan(seed, 12, kind, 1 + seed % 4));
+                var bot = new DiveBot(run, run.Plan.Heart) { Solve = solve };
+                float t = 0f;
+                for (; t < 300f && !run.Won && run.Petals > 0; t += Dt) { bot.Watch(Dt); run.Tick(Dt, bot.Think()); }
+                Assert.IsTrue(run.Won, $"seed {seed}, {t:0} s, petals {run.Petals}, in {run.Room.Kind} at {run.Position - run.Room.Centre}");
+            }
+        }
+
+        [Test]
+        public void TheSecondSneezelStillGoesOff()
+        {
+            DiveRun run = new DiveRun(Plan(1, 7, FoodKind.Sneezel, 1));
+            var bot = new DiveBot(run, run.Plan.Heart) { Solve = true };
+            for (float t = 0f; t < 20f && run.Held.Count == 0; t += Dt) { bot.Watch(Dt); run.Tick(Dt, bot.Think()); }
+            RoomRule rule = run.RuleOf(run.Room);
+            rule.Spat(true);
+            Assert.Greater(rule.Fuse, 0f);
+            rule.Spat(false);
+            Assert.AreEqual(0f, rule.Fuse);
+        }
+
+        [Test]
+        public void ASneezelHeldTooLongGoesOffAndIsGone()
+        {
+            DiveRun run = new DiveRun(Plan(1, 7, FoodKind.Sneezel, 1));
+            var bot = new DiveBot(run, run.Plan.Heart) { Solve = true };
+            for (float t = 0f; t < 20f && run.Held.Count == 0; t += Dt) { bot.Watch(Dt); run.Tick(Dt, bot.Think()); }
+            Assert.AreEqual(1, run.Held.Count);
+            int before = run.Hits;
+            for (float t = 0f; t < 5f && run.Held.Count > 0; t += Dt) run.Tick(Dt, new DiveControls());
+            Assert.AreEqual(0, run.Held.Count);
+            Assert.Greater(run.Hits, before);
+        }
+
         /// <summary>Runs to and fro in a straight line between a doorway and the far wall, mouth shut. May dawdle at each end.</summary>
         static int Careless(DiveRun run, float seconds, float dawdle)
         {

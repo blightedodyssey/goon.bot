@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Gutrot
 {
-    public enum PartKind { Cap, Puff, Stone, Pool, Twin, Jaw, Vine, Bud, Grub, Tooth, Chip, Fang, Drop, Wave, Bead, Maw, Arm, Lamp, Ember }
+    public enum PartKind { Cap, Puff, Stone, Pool, Twin, Jaw, Vine, Bud, Grub, Tooth, Chip, Fang, Drop, Wave, Bead, Maw, Arm, Lamp, Ember, Bell, Fizz, Crust, Moth, Mote }
 
     /// <summary>One moving thing in a room. Positions are relative to the room's centre, in world units.</summary>
     public sealed class DivePart
@@ -73,6 +73,9 @@ namespace Gutrot
                 case FoodKind.Ribcurl: return new RibcurlRule(room);
                 case FoodKind.Thornbud: return new ThornbudRule(room);
                 case FoodKind.Glowgrub: return new GlowgrubRule(room);
+                case FoodKind.Tidebell: return new TidebellRule(room);
+                case FoodKind.Sneezel: return new SneezelRule(room);
+                case FoodKind.Hushmoth: return new HushmothRule(room);
                 default: return new OldToothRule(room);
             }
         }
@@ -81,6 +84,12 @@ namespace Gutrot
         public virtual bool Solved => false;
         /// <summary>Petals this room gives you, until DiveRun hands them over.</summary>
         public int Gift;
+        /// <summary>0 when nothing in you is about to go off, up to 1 when it does.</summary>
+        public float Fuse { get; protected set; }
+        /// <summary>What you hold from here is gone. DiveRun takes it out.</summary>
+        public bool Spill;
+        /// <summary>You spat here, at anything. Another is true while you still hold one from this room.</summary>
+        public virtual void Spat(bool another) { }
         public virtual void Enter(Vector3 at) { }
         /// <summary>Something spat landed here. True if the room took it.</summary>
         public virtual bool Strike(Vector3 at, float radius) => false;

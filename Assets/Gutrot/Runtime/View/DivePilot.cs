@@ -48,6 +48,7 @@ namespace Gutrot
             {
                 case BossRule b when !b.Solved: BossBrain.Think(b, _run, me, ref c); break;
                 case BossRule _: c.Move = Vector3.ClampMagnitude(-me, 1f); c.Swallow = _now % 1.5f < 1f; break;
+                case TidebellRule _: case SneezelRule _: case HushmothRule _: GuestBrain.Think(rule, _run, me, _now < 60f, ref c); break;
                 case PuffcapRule _: Puffs(ref c, rule, me); break;
                 case PebbletRule _: Stones(ref c, rule, me, exit); break;
                 case DewbeadRule _: Pool(ref c, rule, me); break;

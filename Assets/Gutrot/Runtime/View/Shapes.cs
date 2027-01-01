@@ -7,7 +7,7 @@ namespace Gutrot
     public static class Shapes
     {
         const int Variants = 4;
-        static readonly Mesh[,] Foods = new Mesh[7, Variants];
+        static readonly Mesh[,] Foods = new Mesh[System.Enum.GetValues(typeof(FoodKind)).Length, Variants];
 
         public static Mesh Food(FoodKind kind, int seed)
         {
@@ -76,6 +76,11 @@ namespace Gutrot
                         k.Move(new Vector3(side * 0.45f, 0.82f, 0.95f), 0.12f);
                         k.Blob(Tone(main, 1f), Tone(main, 1f), 0f, 0f, 4, 6);
                     }
+                    break;
+                case FoodKind.Tidebell:
+                case FoodKind.Sneezel:
+                case FoodKind.Hushmoth:
+                    k.Blob(Tone(main, 0f, 0.8f), Tone(main, 0.2f), 0.15f, j * 9f, 8, 12);
                     break;
                 default:
                     k.Lathe(14, i => Tone(Color.Lerp(Look.Bone, Look.Butter, i / 7f), i == 6 ? 0.25f : 0f, 1f - (i == 0 ? 0.3f : 0f)),
@@ -226,6 +231,41 @@ namespace Gutrot
                         k.Lathe(5, q => Tone(Look.Plum), new Vector2(0.03f, 0f), new Vector2(0.02f, h));
                         k.Move(Spot(i, n, 0.5f) + Vector3.up * h, 0.11f + level * 0.01f);
                         k.Blob(Tone(main, 1f), Tone(main, 1f), 0f, 0f, 5, 7);
+                    }
+                    break;
+                case FoodKind.Tidebell:
+                    for (int i = 0; i < n - 1; i++)
+                    {
+                        float h = 0.45f + R() * 0.45f;
+                        Vector3 p = Spot(i, n - 1, R());
+                        k.Move(p);
+                        k.Tube(t => new Vector3(Mathf.Sin(t * 2.6f) * 0.16f, t * h, 0f), t => 0.025f, t => Tone(Look.Plum), 6, 4);
+                        k.Move(p + new Vector3(Mathf.Sin(2.6f) * 0.16f, h - 0.16f, 0f));
+                        k.Lathe(8, q => Tone(main, 0.1f + q * 0.12f), new Vector2(0.17f, 0f), new Vector2(0.12f, 0.06f), new Vector2(0.09f, 0.16f), new Vector2(0f, 0.2f));
+                    }
+                    break;
+                case FoodKind.Sneezel:
+                    for (int i = 0; i < n; i++)
+                    {
+                        float fat = 0.13f + R() * 0.09f + level * 0.008f;
+                        k.Move(Spot(i, n, R()) + Vector3.up * fat * 0.8f, fat);
+                        k.Blob(Tone(main, 0f, 0.7f), Tone(main, 0.25f), 0.2f, i * 3f, 6, 8);
+                        k.Move((Vector3)k.At.GetColumn(3), Quaternion.Euler(R() * 30f, 0f, R() * 30f), Vector3.one);
+                        k.Lathe(6, q => Tone(Look.Honey, 0.5f), new Vector2(0.05f, fat * 0.8f), new Vector2(0.03f, fat * 1.3f), new Vector2(0.06f, fat * 1.5f), new Vector2(0f, fat * 1.45f));
+                    }
+                    break;
+                case FoodKind.Hushmoth:
+                    for (int i = 0; i < n; i++)
+                    {
+                        float h = 0.4f + R() * 0.5f;
+                        Vector3 p = Spot(i, n, R());
+                        k.Move(p);
+                        k.Tube(t => new Vector3(0f, t * h, 0f), t => 0.02f, t => Tone(Look.Plum), 3, 4);
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            k.Move(p + Vector3.up * h, Quaternion.Euler(20f, 0f, side * 35f), new Vector3(0.17f, 0.02f, 0.13f));
+                            k.Blob(Tone(main), Tone(Look.Butter, 0.4f), 0.1f, i, 4, 8);
+                        }
                     }
                     break;
                 default:

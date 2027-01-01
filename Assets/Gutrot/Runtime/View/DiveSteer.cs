@@ -44,7 +44,8 @@ namespace Gutrot
 
         static bool Strikeable(DivePart p) =>
             p.Kind == PartKind.Cap && p.Reach < 1f || p.Kind == PartKind.Vine && p.Reach >= 1f || p.Kind == PartKind.Tooth || p.Kind == PartKind.Jaw
-            || p.Kind == PartKind.Fang && !p.Edible || p.Kind == PartKind.Drop || p.Kind == PartKind.Maw || p.Kind == PartKind.Lamp;
+            || p.Kind == PartKind.Fang && !p.Edible || p.Kind == PartKind.Drop || p.Kind == PartKind.Maw || p.Kind == PartKind.Lamp
+            || p.Kind == PartKind.Bell && p.Reach < 1f || p.Kind == PartKind.Crust && p.Reach < 1f || p.Kind == PartKind.Moth && p.Reach < 1f;
 
         /// <summary>For every room, the doorway side that leads to the target. -1 in the target itself.</summary>
         public static int[] Towards(DivePlan plan, DiveRoom target)

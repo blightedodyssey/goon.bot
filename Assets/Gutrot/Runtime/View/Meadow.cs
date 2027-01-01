@@ -45,7 +45,11 @@ namespace Gutrot
         public System.Action<Meal> Bite;
         float _nextTurn = 4f;
         Vector3 _prey;
+        float _quick;
         Mesh _maw;
+
+        /// <summary>How fast hunters make up their minds about you.</summary>
+        public float Hush = 1f;
 
         /// <summary>Nothing runs from you.</summary>
         public bool Calm;
@@ -127,6 +131,8 @@ namespace Gutrot
 
         FoodKind Pick()
         {
+            // About one in four is a newcomer, so you meet them early in their own evening.
+            if (Evening.Guests.Length > 0 && _rng.Next(100) < 26) return Evening.Guests[_rng.Next(Evening.Guests.Length)];
             int r = _rng.Next(100);
             if (Evening.Lamp && r < 22) return FoodKind.Glowgrub;
             return r < 24 ? FoodKind.Puffcap : r < 44 ? FoodKind.Pebblet : r < 60 ? FoodKind.Dewbead
@@ -277,6 +283,7 @@ namespace Gutrot
         void Prowl(Meal m, float dt, Vector3 orb, float orbRadius, float orbSpeed)
         {
             Hunter h = m.Hunt;
+            h.Nerve = Hush;
             Hunter.Mood was = h.State;
             h.At = new Vector3(m.Position.x, 0f, m.Position.z);
             bool bit = h.Tick(dt, m.Size, orb, _prey, orbRadius, orbSpeed, !Hold && (!Lit || m.IsGoal) && !Busy(m));
@@ -296,6 +303,7 @@ namespace Gutrot
         public void Tick(float dt, Vector3 orb, Vector3 orbVelocity, float orbRadius, float orbSpeed, float fits)
         {
             _prey = orbVelocity;
+            _quick = orbSpeed;
             Haunt(dt, orb, fits);
             // From the second evening on, the old ones do not lie still once you could eat them.
             if (Goal != null && Goal.Hunt == null && Evening.Tough > 0 && Menace > 0 && Goal.Size <= Jaw && (Goal.Position - orb).magnitude < 16f) Wake(Goal);
@@ -305,7 +313,7 @@ namespace Gutrot
                 m.SpatFor -= dt;
                 m.Stunned -= dt;
                 if (m.Hunt != null) { if (!m.Loose && !m.Inhaled) Prowl(m, dt, orb, orbRadius, orbSpeed); }
-                else if (m.Food.Kind == FoodKind.Glowgrub && !m.IsPod) Hop(m, dt, orb, orbRadius);
+                else if (Lively(m) && !m.IsPod) Hop(m, dt, orb, orbRadius);
                 if (m.Appear < 1f) m.Appear = Mathf.Min(1f, m.Appear + dt * 5f);
 
                 if (m.Loose && !m.Inhaled)
@@ -343,6 +351,9 @@ namespace Gutrot
             }
         }
 
+        /// <summary>It moves by itself, and something spat stuns it.</summary>
+        public static bool Lively(Meal m) => m.Food.Kind == FoodKind.Glowgrub || m.Food.Kind == FoodKind.Sneezel || m.Food.Kind == FoodKind.Hushmoth;
+
         void Hop(Meal m, float dt, Vector3 orb, float orbRadius)
         {
             if (m.Loose || m.Inhaled || m.Stunned > 0f) return;
@@ -350,11 +361,16 @@ namespace Gutrot
             Vector3 away = m.Position - orb;
             away.y = 0f;
             bool scared = away.magnitude < orbRadius * 4.5f + m.Size && !Calm && Growth.CanSwallow(orbRadius, m.Size);
+            // A moth does not notice you if you creep.
+            bool moth = m.Food.Kind == FoodKind.Hushmoth, sneeze = m.Food.Kind == FoodKind.Sneezel;
+            if (moth && _prey.sqrMagnitude < 0.09f * _quick * _quick) scared = false;
+            if (moth && !scared) return;
             if (m.NextHop > (scared ? 0.9f : 0f)) return;
             m.NextHop = scared ? F(1.1f, 1.5f) : F(1.4f, 4f);
             float a = F(0f, 6.28f);
             Vector3 dir = scared ? away.normalized : new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
             float scale = Mathf.Sqrt(m.Size / 0.3f);
+            if (sneeze && scared) { Fx.Puff(m.Position, Look.Mint, 10, m.Size * 0.14f, 4f); Sfx.Spit(m.Size); scale *= 1.45f; }
             m.Velocity = dir * ((scared ? 3.6f : 1.6f) * scale) + Vector3.up * (3.2f * scale);
             m.Loose = true;
             m.At.rotation = Quaternion.LookRotation(dir);

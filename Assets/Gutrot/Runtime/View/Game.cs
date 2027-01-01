@@ -52,7 +52,7 @@ namespace Gutrot
             _it = this;
             _slice = (int)Arg("-slice", 99f);
             // Anything that sets up a test starts clean and leaves your own life alone.
-            bool test = Array.Exists(new[] { "-seed", "-pilot", "-slice", "-evening", "-size", "-rot" }, a => Text(a) != null);
+            bool test = Array.Exists(new[] { "-seed", "-pilot", "-slice", "-evening", "-size", "-rot", "-belly" }, a => Text(a) != null);
             _save = Arg("-save", test ? 0f : 1f) > 0f && _slice > 9 ? Text("-savefile") ?? System.IO.Path.Combine(Application.persistentDataPath, "life.json") : null;
             SaveFile old = _save != null && _carry == null ? SaveFile.Read(_save) : null;
             if (old != null)
@@ -78,6 +78,7 @@ namespace Gutrot
                 fresh = false;
                 _life = new Life { Radius = old.Base, Won = old.Won, Bursts = old.Bursts, Evening = old.Evening, Clock = old.Clock };
                 _dives = old.Dives;
+                _fedAt = -old.Since;
             }
             _evening = Evening.All[_life.Evening];
             Ground.Shift = _evening.Shift;
@@ -103,6 +104,7 @@ namespace Gutrot
             else if (!fresh || _life.Evening > 0) _orb.Grow(_life.Radius, _life.Evening > 0 ? 3 : 0, _life.Kept);
             if (!prelude) { _sky = new GameObject("Sky").AddComponent<Sky>(); _sky.Build(_evening, _orb, _meadow, seed); }
             if (Arg("-size", 0f) > 0f) _orb.Grow(Arg("-size", 0f), 30);
+            if (Arg("-belly", -1f) >= 0f) _orb.Fill((FoodKind)(int)Arg("-belly", 0f), 11);
             _orb.Fragile = Arg("-fragile", 0f) > 0f;
             if (prelude) { _prelude = new GameObject("Prelude").AddComponent<Prelude>(); _prelude.Build(_orb, _meadow, seed, Arg("-years", 0f) > 0f); }
             _eye = cam.gameObject.AddComponent<Eye>();
@@ -157,7 +159,7 @@ namespace Gutrot
             bool finale = _finale >= 0f;
             if (finale) _finale += _paused || _dive != null ? 0f : real;
             else if (_orb.AteTooth) { _finale = 0f; Sfx.Sting(); }
-            if (finale && _dive == null && !_tamed && Wakes && _finale > 4.6f)
+            if (finale && _dive == null && !_tamed && !_paused && !_orb.HasBurst && Wakes && _finale > 4.6f)
             {
                 _dive = Dive.Begin(_cam, _orb, _orb.Belly, _eye.Yaw, _seed * 31 + ++_dives, _won / 2 + _life.Evening, _orb.GoalRoom);
                 Sfx.Snarl();
@@ -236,7 +238,7 @@ namespace Gutrot
         {
             _saveIn = 20f;
             if (_save == null || _ended || _prelude != null || _dive != null || _finale >= 0f || _burst >= 0f || _orb.HasBurst || _orb.Map.Meals == 0 || _finish != null && _finish.Done) return;
-            var s = new SaveFile { Evening = _life.Evening, Won = _won, Bursts = _life.Bursts, Dives = _dives, Clock = _life.Clock, Base = _life.Radius, Radius = _orb.Radius, Seed = _seed };
+            var s = new SaveFile { Evening = _life.Evening, Won = _won, Bursts = _life.Bursts, Dives = _dives, Clock = _life.Clock, Base = _life.Radius, Radius = _orb.Radius, Seed = _seed, Since = Mathf.Clamp(_orb.Fresh - _fedAt, 0, 1000) };
             s.Powers = System.Linq.Enumerable.ToArray(_orb.Powers.Held);
             s.Eaten = _orb.Map.Eaten;
             s.Write(_save);
@@ -263,6 +265,8 @@ namespace Gutrot
                 _gained = _orb.Digest(new Power(_evening.Kind, _dive.Run.Petals > 4 ? Tier.Hallowed : Tier.Rotten));
                 _told = 4.5f;
                 Sfx.Sting();
+                // Beaten is beaten, even if you quit before the next evening comes.
+                if (!Last) Save(Next());
             }
             else if (++_thrown > 1) _orb.Burst();
             else _finale = 1.5f;
@@ -272,10 +276,12 @@ namespace Gutrot
 
         bool Last => _life.Evening == Evening.All.Length - 1 || _slice < 6;
 
+        Life Next() => new Life { Radius = Growth.StartRadius * 1.1f, Kept = System.Linq.Enumerable.ToArray(_orb.Powers.Held), Won = _won, Bursts = _life.Bursts, Clock = _life.Clock, Evening = _life.Evening + 1 };
+
         /// <summary>The old one is eaten. The world you ate becomes the ground of the next one, and you are small on it.</summary>
         void Onward()
         {
-            _carry = new Life { Radius = Growth.StartRadius * 1.1f, Kept = System.Linq.Enumerable.ToArray(_orb.Powers.Held), Won = _won, Bursts = _life.Bursts, Clock = _life.Clock, Evening = _life.Evening + 1 };
+            _carry = Next();
             Save(_carry);
             _pilot?.NextLife();
             Restart();

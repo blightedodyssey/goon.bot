@@ -12,6 +12,8 @@ namespace Gutrot
 
         public int Version = Now;
         public int Evening, Won, Bursts, Dives;
+        /// <summary>Meals since the last dive. Older saves do not have it and may dive at once.</summary>
+        public int Since = 8;
         public float Clock;
         /// <summary>The size a burst sends you back to, and the size you are.</summary>
         public float Base = Growth.StartRadius, Radius = Growth.StartRadius;
@@ -58,11 +60,11 @@ namespace Gutrot
             try { s = JsonUtility.FromJson<SaveFile>(json); }
             catch (ArgumentException) { return null; }
             if (s == null || json.IndexOf("\"Version\"", StringComparison.Ordinal) < 0 || s.Version != Now) return null;
-            if (s.Evening < 0 || s.Evening >= Gutrot.Evening.All.Length || s.Won < 0 || s.Bursts < 0 || s.Dives < 0 || !(s.Clock >= 0f)) return null;
+            if (s.Evening < 0 || s.Evening >= Gutrot.Evening.All.Length || s.Won < 0 || s.Bursts < 0 || s.Dives < 0 || s.Since < 0 || !(s.Clock >= 0f)) return null;
             if (!Sane(s.Base) || !Sane(s.Radius)) return null;
             if (s.PowerKinds.Length != s.PowerTiers.Length || s.Meals.Length != s.Sizes.Length || s.Meals.Length > 2000) return null;
             int kinds = Enum.GetValues(typeof(FoodKind)).Length;
-            foreach (int k in s.PowerKinds) if (k < 0 || k > (int)FoodKind.OldTooth) return null;
+            foreach (int k in s.PowerKinds) if (k < 0 || k >= kinds) return null;
             foreach (int t in s.PowerTiers) if (t < 0 || t > (int)Tier.Hallowed) return null;
             foreach (int k in s.Meals) if (k < 0 || k >= kinds) return null;
             foreach (float f in s.Sizes) if (!(f > 0f && f < 20f)) return null;

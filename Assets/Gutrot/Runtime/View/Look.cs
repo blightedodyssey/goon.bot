@@ -10,6 +10,7 @@ namespace Gutrot
         public static readonly Color Moss = Hex(0x3B6B52), MossDeep = Hex(0x1F4244), MossPale = Hex(0x77995F);
         public static readonly Color Skin = Hex(0xE07BC0), Flesh = Hex(0x8E2A6B), Honey = Hex(0xFFC45E);
         public static readonly Color Plum = Hex(0x7B3F78), Butter = Hex(0xF6DFA0), Bone = Hex(0xEFE6D2);
+        public static readonly Color Bell = Hex(0x8C9CFF), Mint = Hex(0x86E3B4), Ash = Hex(0xB9A6C9);
         public static readonly Color Slate = Hex(0x6E8494), SlateDark = Hex(0x45596B), Water = Hex(0x69D2D6);
         public static readonly Color Leaf = Hex(0xB7C94B), Night = Hex(0x1F3440);
         /// <summary>The air of the evening.</summary>
@@ -33,6 +34,9 @@ namespace Gutrot
                 case FoodKind.Ribcurl: return Bone;
                 case FoodKind.Thornbud: return Leaf;
                 case FoodKind.Glowgrub: return Honey;
+                case FoodKind.Tidebell: return Bell;
+                case FoodKind.Sneezel: return Mint;
+                case FoodKind.Hushmoth: return Ash;
                 default: return Butter;
             }
         }

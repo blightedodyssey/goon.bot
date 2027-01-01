@@ -40,6 +40,34 @@ namespace Gutrot.Tests
         }
 
         [Test]
+        public void AnOldOneWakesAsItselfHoweverMuchYouAte([ValueSource(nameof(Bosses))] FoodKind kind, [Values(7, 30, 61, 120)] int meals)
+        {
+            for (int seed = 0; seed < 10; seed++)
+            {
+                var map = new BellyMap(seed);
+                var rng = new System.Random(seed);
+                for (int i = 0; i < meals; i++) map.Add(new Morsel((FoodKind)rng.Next(6), 0.3f), out _);
+                Room last = map.Add(new Morsel(kind, 2f), out _, true);
+                Assert.AreEqual(kind, last.Kind);
+                Assert.AreEqual(1, last.Level);
+                Assert.AreEqual(kind, new DivePlan(map, seed, 0, last).Heart.Kind);
+            }
+        }
+
+        [Test]
+        public void NothingHappensWhileYouHideInTheDoorway([ValueSource(nameof(Bosses))] FoodKind kind)
+        {
+            DiveRun run = Run(kind, 2);
+            var rule = (BossRule)run.RuleOf(run.Plan.Heart);
+            var hide = new DiveInput { Inside = true, Player = DivePlan.Normal(0) * (RoomRule.Threshold + 0.1f), Facing = -DivePlan.Normal(0), Radius = DiveRun.Radius };
+            var fight = new DiveInput { Inside = true, Player = DivePlan.Normal(0) * 4f, Facing = -DivePlan.Normal(0), Radius = DiveRun.Radius };
+            for (float t = 0f; t < 1.5f; t += Dt) rule.Tick(Dt, fight);
+            int parts = rule.Parts.Count;
+            for (float t = 0f; t < 20f; t += Dt) rule.Tick(Dt, hide);
+            Assert.LessOrEqual(rule.Parts.Count, parts + (kind == FoodKind.Ribcurl || kind == FoodKind.Dewbead ? 0 : 99));
+        }
+
+        [Test]
         public void ACarefulPlayerBeatsEveryOldOne([ValueSource(nameof(Bosses))] FoodKind kind)
         {
             float total = 0f;

@@ -57,13 +57,13 @@ namespace Gutrot.Tests
                 last = now;
             }
 
-            static float Strength(PowerSet s) => s.Breath + s.Speed + s.Jaw + s.Hunger + s.Shields + s.Stuck - s.Crack - s.Slow;
+            static float Strength(PowerSet s) => s.Breath + s.Speed + s.Jaw + s.Hunger + s.Shields + s.Stuck + s.Limp + s.Blast - s.Hush - s.Crack - s.Slow;
         }
 
         [Test]
         public void ABurstKeepsOneOfTheBest()
         {
-            var seen = new bool[7];
+            var seen = new bool[System.Enum.GetValues(typeof(FoodKind)).Length];
             for (int seed = 0; seed < 60; seed++)
             {
                 var set = new PowerSet();

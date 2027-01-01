@@ -34,7 +34,11 @@ namespace Gutrot
             _wait = (1.2f + seed % 7 * 0.2f) * (1f - 0.5f * bold);
         }
 
-        public void Stun() => Go(Mood.Stunned);
+        float _stun = StunTime;
+        /// <summary>Below 1 it circles longer before it jumps.</summary>
+        public float Nerve = 1f;
+
+        public void Stun(float seconds = StunTime) { _stun = seconds; Go(Mood.Stunned); }
 
         /// <summary>Speed is how fast the prey can go. It aims where the prey is heading, so running straight does not help and a sidestep does. True on the frame it bites.</summary>
         public bool Tick(float dt, float size, Vector3 prey, Vector3 velocity, float radius, float speed, bool mayJump = true)
@@ -51,6 +55,7 @@ namespace Gutrot
                     if (Clock > TurnTime) Go(Mood.Stalking);
                     break;
                 case Mood.Stalking:
+                    Clock -= dt * (1f - Nerve);
                     LostInterest = far > GiveUp + radius * 6f || _missed >= Patience;
                     float ring = radius * 3.4f + size + speed * 0.25f;
                     Vector3 way = toward * Mathf.Clamp((far - ring) / radius, -1f, 1f) + Vector3.Cross(Vector3.up, toward) * (_side * 0.7f);
@@ -79,7 +84,7 @@ namespace Gutrot
                     if (Clock > TiredTime * (1f - 0.25f * _bold)) Go(Mood.Stalking);
                     break;
                 default:
-                    if (Clock > StunTime) Go(Mood.Stalking);
+                    if (Clock > _stun) Go(Mood.Stalking);
                     break;
             }
             return false;

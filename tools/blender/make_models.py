@@ -2,7 +2,7 @@
 
 Writes Assets/Gutrot/Resources/Models/*.fbx, reads each one back to check it, and with --sheet
 renders Shots/blender/contact.png from the re-imported files. Add --world to rebuild only the models
-in world_models.py (the sheet is then Shots/blender/world.png).
+in world_models.py (the sheet is then Shots/blender/world.png), or --only=Name,Name for a few.
 """
 import os
 import sys
@@ -20,9 +20,14 @@ import world_models
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "Assets/Gutrot/Resources/Models")
 SHOTS = os.path.join(ROOT, "Shots/blender")
-BUDGET = {"Glowgrub": 1500, "Pod": 1500, "OldTooth": 4000, "Rib": 800, **world_models.BUDGET}
+BUDGET = {"Tidebell": 1300, "Sneezel": 1300, "Hushmoth": 1900, "Glowgrub": 1500, "Pod": 1500, "OldTooth": 4000, "Rib": 800, **world_models.BUDGET}
 WORLD = "--world" in sys.argv
 LIST = world_models.ALL if WORLD else {**models.ALL, **world_models.ALL}
+
+# --only=Sneezel,Hushmoth rebuilds just those.
+ONLY = next((a[7:].split(",") for a in sys.argv if a.startswith("--only=")), None)
+if ONLY:
+    LIST = {n: LIST[n] for n in ONLY}
 
 
 def bounds(ob):
@@ -84,8 +89,10 @@ def sheet(objs):
         x, y = (col % 6) * 2.5, -(col // 6) * 2.75
         big = 1.25 if row in (6, 7) else 1.5 if row == 8 else 1
         o.scale *= big
-        if row >= 6:
+        if 6 <= row <= 8:
             x, y = [2.0, 6.6, 10.2][row - 6], -8.5
+        if ONLY:
+            big, x, y = 1, 1.6 + int(v) * 4, -1.5 - ONLY.index(name) * 3.2
         # Turn a little so depth reads; the rib is shown from the side.
         o.rotation_mode = 'QUATERNION'
         o.rotation_quaternion = Vector((0, 0, 1)).to_track_quat('Z', 'Y').__class__((0, 0, 1), 1.35 if row == 8 else 0.4) @ o.rotation_quaternion

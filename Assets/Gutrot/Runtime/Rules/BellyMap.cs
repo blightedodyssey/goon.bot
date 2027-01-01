@@ -67,10 +67,11 @@ namespace Gutrot
                 : _order.Count < MaxRooms - 1 && (_order.Count < EarlyRooms || _meals.Count % 2 == 0);
 
         /// <summary>Adds a meal. The result is the room it became, or the room it enriched.</summary>
-        public Room Add(Morsel food, out Room changedNeighbour)
+        /// <param name="own">An old one always gets a room of its own, whatever it is made of.</param>
+        public Room Add(Morsel food, out Room changedNeighbour, bool own = false)
         {
             changedNeighbour = null;
-            if (!WillGrow(food.Kind))
+            if (own ? _order.Count >= MaxRooms : !WillGrow(food.Kind))
             {
                 Room richer = PickUpgrade(food.Kind);
                 richer.Level++;

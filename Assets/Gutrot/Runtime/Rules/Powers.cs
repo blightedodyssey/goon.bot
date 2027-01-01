@@ -15,7 +15,7 @@ namespace Gutrot
         public string Name => Names[(int)Kind];
         public string Says => Words[(int)Kind];
 
-        static readonly string[] Names = { "Spore Breath", "Stone Gut", "Slipskin", "Hinge Jaw", "Barbs", "Lantern", "Old Hunger" };
+        static readonly string[] Names = { "Spore Breath", "Stone Gut", "Slipskin", "Hinge Jaw", "Barbs", "Lantern", "Old Hunger", "Echo", "Big Sneeze", "Hush" };
         static readonly string[] Words =
         {
             "your breath reaches further",
@@ -24,7 +24,10 @@ namespace Gutrot
             "you can swallow things bigger than you",
             "the belly's first bites miss, and pods burst when you ram them",
             "danger inside you slows down, and nothing outside flees",
-            "every meal makes you grow more"
+            "every meal makes you grow more",
+            "what you knock down stays down longer",
+            "your spit goes off and knocks down everything near it",
+            "hunters take longer to make up their minds"
         };
 
         /// <summary>A fuller belly, more petals left and more dives behind you all tilt the odds. Nothing is ever certain.</summary>
@@ -50,7 +53,8 @@ namespace Gutrot
     public sealed class PowerSet
     {
         static readonly float[] BreathBy = { 1.2f, 1.35f, 1.55f, 1.85f }, CrackBy = { 0.75f, 0.65f, 0.55f, 0.4f }, StuckBy = { 0.5f, 0.9f, 1.3f, 1.8f },
-            SpeedBy = { 1.12f, 1.2f, 1.3f, 1.42f }, JawBy = { 1.05f, 1.18f, 1.34f, 1.55f }, SlowBy = { 0.92f, 0.86f, 0.79f, 0.7f }, HungerBy = { 1.2f, 1.35f, 1.55f, 1.9f };
+            SpeedBy = { 1.12f, 1.2f, 1.3f, 1.42f }, JawBy = { 1.05f, 1.18f, 1.34f, 1.55f }, SlowBy = { 0.92f, 0.86f, 0.79f, 0.7f }, HungerBy = { 1.2f, 1.35f, 1.55f, 1.9f },
+            LimpBy = { 1.35f, 1.6f, 1.9f, 2.4f }, BlastBy = { 2.5f, 3.5f, 4.5f, 6f }, HushBy = { 0.8f, 0.66f, 0.52f, 0.4f };
 
         readonly List<Power> _held = new List<Power>();
         public IReadOnlyList<Power> Held => _held;
@@ -103,6 +107,12 @@ namespace Gutrot
         public float Slow => By(FoodKind.Glowgrub, SlowBy, 1f);
         public bool Calm => Of(FoodKind.Glowgrub) >= 0;
         public float Hunger => By(FoodKind.OldTooth, HungerBy, 1f);
+        /// <summary>Times the normal time a hunter stays limp.</summary>
+        public float Limp => By(FoodKind.Tidebell, LimpBy, 1f);
+        /// <summary>How far a hit spreads, in your own radii. 0 is not at all.</summary>
+        public float Blast => By(FoodKind.Sneezel, BlastBy, 0f);
+        /// <summary>How fast hunters make up their minds.</summary>
+        public float Hush => By(FoodKind.Hushmoth, HushBy, 1f);
         public bool CanSwallow(float radius, float size) => size <= radius * Jaw;
     }
 }

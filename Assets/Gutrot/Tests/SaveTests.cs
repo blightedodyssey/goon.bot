@@ -54,6 +54,13 @@ namespace Gutrot.Tests
             }
         }
 
+        [Test] public void ASaveFromBeforeMayDiveAtOnce()
+        {
+            string json = UnityEngine.JsonUtility.ToJson(Some()).Replace("\"Since\":8,", "");
+            StringAssert.DoesNotContain("Since", json);
+            Assert.AreEqual(8, SaveFile.Parse(json).Since);
+        }
+
         [Test] public void AnEndedLifeDoesNotComeBack()
         {
             Some().Write(_path);

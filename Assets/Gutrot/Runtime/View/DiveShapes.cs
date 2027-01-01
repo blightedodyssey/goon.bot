@@ -132,7 +132,7 @@ namespace Gutrot
             return all;
         }
 
-        static Mesh Food(FoodKind kind) => Meadow.Model(kind.ToString(), 0) ?? Shapes.Food(kind, 0);
+        public static Mesh Food(FoodKind kind) => Meadow.Model(kind.ToString(), 0) ?? Shapes.Food(kind, 0);
 
         /// <summary>A moving part, sized so that scaling it by the part's Size fits its rule. Vines and stones are in world units.</summary>
         public static Mesh Part(PartKind kind)
@@ -148,6 +148,35 @@ namespace Gutrot
                 case PartKind.Bead: return Food(FoodKind.Dewbead);
                 case PartKind.Maw: return Food(FoodKind.Ribcurl);
                 case PartKind.Lamp: return Food(FoodKind.Glowgrub);
+                case PartKind.Bell: return Food(FoodKind.Tidebell);
+                case PartKind.Fizz: return Food(FoodKind.Sneezel);
+                case PartKind.Moth: return Food(FoodKind.Hushmoth);
+                case PartKind.Mote: return Once("DiveMote", k =>
+                {
+                    k.Blob(Tone(Look.Butter, 0.9f), Tone(Color.white, 1f), 0.1f, 1f, 6, 9);
+                    for (int i = 0; i < 10; i++)
+                    {
+                        Vector3 d = Shapes.Scatter(i, 10, 2);
+                        k.Move(d * 0.9f, Quaternion.FromToRotation(Vector3.up, d), Vector3.one);
+                        k.Prism(4, 0.07f, 0f, 0.8f, Tone(Look.Butter, 0.8f), Tone(Look.Ash, 0.9f));
+                    }
+                });
+                // A scab on the wall. Local z looks into the room.
+                case PartKind.Crust: return Once("DiveCrust", k =>
+                {
+                    for (int i = 0; i < 11; i++)
+                    {
+                        Vector3 d = Shapes.Scatter(i, 11, 5);
+                        k.Move(new Vector3(d.x * 0.95f, 1.1f + d.y * 0.95f, -0.35f - Mathf.Abs(d.z) * 0.15f), Quaternion.Euler(d.y * 40f, d.x * 50f, i * 47f), new Vector3(0.55f, 0.5f, 0.28f));
+                        k.Blob(Tone(Color.Lerp(Look.Plum, Look.Night, 0.3f)), Tone(Color.Lerp(Look.Bone, Look.Honey, i % 3 * 0.3f), 0.08f), 0.35f, i, 5, 7);
+                    }
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float a = i * 1.2566f + 0.3f;
+                        k.Move(Vector3.zero);
+                        k.Tube(t => new Vector3(Mathf.Cos(a) * t * 0.95f, 1.1f + Mathf.Sin(a) * t * 0.95f, -0.08f - t * t * 0.3f), t => 0.07f * (1f - t * 0.7f), t => Tone(Look.Mint, 1f), 5, 4);
+                    }
+                });
                 case PartKind.Ember: return Once("DiveEmber", k =>
                 {
                     k.Blob(Tone(Look.Honey, 0.8f), Tone(Look.Butter, 1f), 0.35f, 5f, 6, 9);

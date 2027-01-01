@@ -11,6 +11,7 @@ namespace Gutrot
 
         readonly Transform _at, _turn, _shadow;
         readonly OrbSkin _skin;
+        float _tick;
         readonly Transform[] _held = new Transform[DiveRun.MaxHeld];
         readonly List<Transform> _shots = new List<Transform>();
         readonly Transform _parent;
@@ -73,8 +74,19 @@ namespace Gutrot
             _turn.localRotation = Quaternion.LookRotation(_face) * Quaternion.Euler(speed * 7f - fall * 20f, 0f, 0f);
             // While nothing can hurt, it flutters.
             float flutter = _hurt > 0f ? 1f + Mathf.Sin(Time.time * 45f) * 0.07f : 1f;
+            // Something in there is about to go off: it swells, faster and faster, and ticks.
+            float fuse = run.RuleOf(run.Room).Fuse;
+            _tick = fuse > 0f ? _tick + dt * Mathf.Lerp(3f, 13f, fuse) : 0f;
+            if (fuse > 0f)
+            {
+                flutter *= 1f + fuse * 0.35f + Mathf.Abs(Mathf.Sin(_tick * Mathf.PI)) * 0.16f;
+                Glow = Mathf.Max(Glow, fuse);
+                if ((int)_tick != (int)(_tick - dt * Mathf.Lerp(3f, 13f, fuse))) Sfx.Tick(fuse);
+            }
             _turn.localScale = new Vector3(across, across, along) * (R * flutter);
 
+            // A petal won back is a petal you can see.
+            if (_skin.PetalCount < run.Petals) _skin.Regrow(Look.Of(run.Room.Kind));
             _skin.Openness = Mathf.Max(run.Mouth.Openness, _pulse * 0.5f);
             _skin.BulgeAt = _bulge;
             _skin.Jelly = _jelly;
@@ -87,7 +99,7 @@ namespace Gutrot
                 bool has = i < run.Held.Count;
                 if (_held[i].gameObject.activeSelf != has) _held[i].gameObject.SetActive(has);
                 if (!has) continue;
-                _held[i].GetComponent<MeshFilter>().sharedMesh = Shapes.Food(run.Held[i], 0);
+                _held[i].GetComponent<MeshFilter>().sharedMesh = DiveShapes.Food(run.Held[i]);
                 float a = Time.time * 1.2f + i * 2.1f;
                 _held[i].localPosition = new Vector3(Mathf.Cos(a) * 0.22f, Mathf.Sin(a * 1.3f) * 0.08f, Mathf.Sin(a) * 0.22f);
                 _held[i].localScale = Vector3.one * 0.17f;

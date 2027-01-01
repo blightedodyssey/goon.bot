@@ -1,8 +1,9 @@
 # Bottleneck board
 
-**The one thing limiting us now:** length. A bot that never dies finished slice 8 in about 11 minutes
-after the opening. The aim is an hour of real content for a person.
-**So the next effort goes to:** more things worth doing in each evening. Slice 9 adds four boss fights.
+**The one thing limiting us now:** length. A bot that never gets lost or dies needed about 11 minutes after the
+opening in slice 8. With the boss fights and newcomers it needs about 19. The aim is an hour for a person, and
+only a person playing can tell us how close that is.
+**So the next effort goes to:** more things worth doing in each evening, until the first live test says otherwise.
 
 | Ready to test | Sheet | Run |
 |---|---|---|
@@ -16,6 +17,7 @@ after the opening. The aim is an hour of real content for a person.
 | Slice 7: the ending | [PLAYTEST7.md](PLAYTEST7.md) | `tools/play.sh slice-7 -seed 75 -prelude 0 -evening 5` |
 | Slice 9: it wakes up inside | [PLAYTEST9.md](PLAYTEST9.md) | `tools/play.sh slice-9 -prelude 0 -size 2.3 -evening 1` |
 | Slice 10: saving | [PLAYTEST10.md](PLAYTEST10.md) | `tools/play.sh slice-10` |
+| Slice 11: three newcomers | [PLAYTEST11.md](PLAYTEST11.md) | `tools/play.sh slice-11 -prelude 0 -seed 127 -evening 2 -belly 7` |
 
 | Next | Waiting behind it |
 |---|---|

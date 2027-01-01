@@ -147,6 +147,16 @@ namespace Gutrot
             Grow(save.Radius, 0, save.Powers);
         }
 
+        /// <summary>For tests: a belly made mostly of one thing.</summary>
+        public void Fill(FoodKind kind, int meals)
+        {
+            for (int i = 0; i < meals; i++)
+            {
+                _belly.Show(Map.Add(new Morsel(i % 4 == 3 ? (FoodKind)(i % 6) : kind, Radius * 0.5f), out Room near), 0f);
+                _belly.Redraw(near);
+            }
+        }
+
         /// <summary>Years in one moment: a size, a belly with that many meals, and powers.</summary>
         public void Grow(float radius, int meals, params Power[] powers)
         {
@@ -161,6 +171,7 @@ namespace Gutrot
             while (PetalCount < OrbSkin.Petals) _skin.Regrow(Look.Honey);
             foreach (Power p in powers) Powers.Add(p);
             _meadow.Calm = Powers.Calm;
+            _meadow.Hush = Powers.Hush;
             Place(Position);
         }
 
@@ -214,6 +225,7 @@ namespace Gutrot
             Feed();
             power = Powers.Add(power);
             _meadow.Calm = Powers.Calm;
+            _meadow.Hush = Powers.Hush;
             return power;
         }
 
@@ -365,7 +377,7 @@ namespace Gutrot
         {
             foreach (Meal m in _caught)
             {
-                Room room = Map.Add(m.Food, out Room neighbour);
+                Room room = Map.Add(m.Food, out Room neighbour, m.IsGoal);
                 float delay = FallTime * 0.92f + _falling.Count * 0.05f;
                 _belly.Show(room, delay);
                 _belly.Redraw(neighbour);
@@ -475,6 +487,26 @@ namespace Gutrot
             }
         }
 
+        void Floor(Meal hunter)
+        {
+            hunter.Stunned = Hunter.StunTime * Powers.Limp;
+            hunter.Hunt.Stun(hunter.Stunned);
+        }
+
+        /// <summary>Big Sneeze: a hit knocks down everything near it.</summary>
+        void Sneeze(Meal hit)
+        {
+            float reach = Powers.Blast * Radius;
+            Fx.Puff(hit.Position, Look.Mint, 30, Radius * 0.2f, reach * 2f);
+            Sfx.Pop(Radius);
+            foreach (Meal m in _meadow.Meals)
+            {
+                if (m == hit || m.IsGoal || (m.Position - hit.Position).magnitude > reach + m.Size) continue;
+                m.Strain = 1f;
+                if (m.Hunt != null) Floor(m); else if (Meadow.Lively(m)) m.Stunned = 3f;
+            }
+        }
+
         void SpatHits()
         {
             for (int i = _meadow.Meals.Count - 1; i >= 0; i--)
@@ -499,8 +531,7 @@ namespace Gutrot
                     else if (hit.Hunt != null)
                     {
                         hit.Tough = hit.IsGoal ? 1 : 0;
-                        hit.Hunt.Stun();
-                        hit.Stunned = Hunter.StunTime;
+                        Floor(hit);
                         hit.Strain = 1f;
                         Sfx.Pop(hit.Size);
                         Game.Freeze(0.06f);
@@ -511,10 +542,11 @@ namespace Gutrot
                     {
                         OpenPod(hit);
                     }
-                    else if (hit.Food.Kind == FoodKind.Glowgrub) { hit.Stunned = 3f; hit.Strain = 1f; Sfx.Bump(hit.Size, 5f); }
+                    else if (Meadow.Lively(hit)) { hit.Stunned = 3f; hit.Strain = 1f; Sfx.Bump(hit.Size, 5f); }
                     else if (Powers.Crack < 1f && !FitsIn(hit) && !hit.IsGoal) Crack(hit);
                     else if (hit.Size > shot.Size) { hit.Strain = 1f; Sfx.Tonk(hit.Size); }
                     else continue;
+                    if (Powers.Blast > 0f) Sneeze(hit);
                     shot.Velocity = Vector3.Reflect(shot.Velocity, (shot.Position - hit.Position).normalized) * 0.35f + Vector3.up * 2f;
                     shot.SpatFor = 0f;
                     return;

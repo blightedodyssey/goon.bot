@@ -96,6 +96,7 @@ namespace Gutrot
                 _spitWish = 0f;
                 _shots.Add(new DiveShot { At = Position, Velocity = Facing * ShotSpeed, Kind = _held[_held.Count - 1] });
                 _held.RemoveAt(_held.Count - 1);
+                here.Spat(_held.Contains(here.Room.Behaves));
                 events |= DiveEvents.Spat;
             }
             events |= FlyShots(dt);
@@ -105,6 +106,7 @@ namespace Gutrot
             foreach (Doorway d in Room.Doors) _rules[d.To].Tick(dt * _powers.Slow, Input(Plan.Rooms[d.To], false));
             Petals = Mathf.Min(MaxPetals, Petals + here.Gift);
             here.Gift = 0;
+            if (here.Spill) { _held.RemoveAll(k => k == here.Room.Behaves); here.Spill = false; }
             Dark = effect.Dark;
             if (effect.Hit && Safe <= 0f && Shields > 0)
             {
@@ -131,6 +133,8 @@ namespace Gutrot
             DiveRoom now = Plan.RoomAt(Position);
             if (now != Room)
             {
+                // It only fizzes in the room it came from.
+                if (here.Fuse > 0f) { _held.RemoveAll(k => k == here.Room.Behaves); here.Spat(false); }
                 Room = now;
                 RuleOf(now).Enter(Position - now.Centre);
                 events |= DiveEvents.Entered;

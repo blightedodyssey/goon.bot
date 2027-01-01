@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Gutrot
@@ -128,6 +129,23 @@ namespace Gutrot
         /// <summary>The old one you are fighting, or null.</summary>
         public BossRule Boss => _stage == Stage.Inside && _run.Room.IsHeart ? _run.RuleOf(_run.Room) as BossRule : null;
 
+        static readonly HashSet<System.Type> Known = new HashSet<System.Type>();
+
+        /// <summary>One line in a kind of room you have not finished yet.</summary>
+        static string Guest(RoomRule rule)
+        {
+            if (rule.Fuse > 0f) return "spit it out!";
+            if (rule.Solved && (rule is TidebellRule || rule is SneezelRule || rule is HushmothRule)) Known.Add(rule.GetType());
+            if (Known.Contains(rule.GetType())) return "";
+            switch (rule)
+            {
+                case TidebellRule t: return t.Next < 0 ? "listen" : "now you  ·  touch them in the same order";
+                case SneezelRule _: return "swallow one  ·  spit it at a crust before it goes off";
+                case HushmothRule _: return "they only move while you move  ·  swallow the three lights";
+                default: return "";
+            }
+        }
+
         /// <summary>As few words as the meadow uses.</summary>
         public string Hint
         {
@@ -142,6 +160,8 @@ namespace Gutrot
                 if (_hits > 0 && _played - _hurtAt < 1.6f) return run.Petals == 1 ? "one petal left" : $"{run.Petals} petals left";
                 if (run.Room.IsHeart && run.RuleOf(run.Room).Solved) return "swallow the heart";
                 if (Boss != null) return _phase == Boss.Phase && _knows > 9f ? "" : Boss.Says;
+                string guest = Guest(run.RuleOf(run.Room));
+                if (guest != "") return guest;
                 if (run.Held.Count > 0 && !_spat && _played > 6f) return (Hands.Pad ? "LEFT TRIGGER" : "RIGHT MOUSE") + " to spit it back";
                 if (_played < 6f) return run.Plan.Heart.Boss ? "it is awake in here  ·  follow the lit vein" : "follow the lit vein to the heart";
                 return _played > 25f && _played < 32f && !run.Plan.Heart.Boss ? (Hands.Pad ? "hold LEFT BUMPER" : "hold TAB") + " to climb back out" : "";

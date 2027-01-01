@@ -197,9 +197,11 @@ namespace Gutrot
 
         protected override void Fight(float dt, in DiveInput input, bool exposed, ref RoomEffect effect)
         {
+            // It waits for you. A doorway is a place to rest, not a place to win from.
+            if (!exposed) return;
             Parts.RemoveAll(p => p.Gone && p != Body);
             float was = Body.Warn;
-            if (exposed || Body.Warn > 0f) _clock += dt;
+            _clock += dt;
             Body.Warn = Mathf.Clamp01((_clock - Period[Phase] + Swell) / Swell);
             if (was <= 0f && Body.Warn > 0f)
             {
@@ -281,7 +283,12 @@ namespace Gutrot
 
         protected override void Fight(float dt, in DiveInput input, bool exposed, ref RoomEffect effect)
         {
-            if (!exposed && _clock <= 0f) return;
+            if (!exposed)
+            {
+                // It waits for you, and never with its mouth open.
+                if (_clock >= Warns + Spins) { _clock = 0.001f; Body.Reach = Body.Warn = 0f; }
+                return;
+            }
             float was = _clock;
             _clock += dt;
             bool spinning = _clock > Warns && _clock < Warns + Spins;
