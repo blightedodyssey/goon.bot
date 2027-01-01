@@ -8,6 +8,19 @@ namespace Gutrot.EditorTools
     {
         void OnPreprocessTexture()
         {
+            if (assetPath.Contains("/Resources/Rooms/") && assetPath.EndsWith(".png"))
+            {
+                var room = (TextureImporter)assetImporter;
+                room.textureType = TextureImporterType.Default;
+                room.sRGBTexture = true;
+                room.mipmapEnabled = false;
+                room.wrapMode = TextureWrapMode.Clamp;
+                room.maxTextureSize = 4096;
+                room.textureCompression = TextureImporterCompression.CompressedHQ;
+                room.npotScale = TextureImporterNPOTScale.None;
+                room.alphaIsTransparency = false;
+                return;
+            }
             if (!assetPath.Contains("/Resources/Paint/")) return;
             var t = (TextureImporter)assetImporter;
             bool tile = assetPath.Contains("ground_") || assetPath.Contains("bellyfloor_") || assetPath.Contains("bellywall_") || assetPath.Contains("meat_") || assetPath.Contains("bark_");

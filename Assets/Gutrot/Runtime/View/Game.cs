@@ -54,6 +54,12 @@ namespace Gutrot
         void Awake()
         {
             _it = this;
+            if (Arg("-dungeon", 0f) > 0f)
+            {
+                enabled = false;
+                DungeonPlay.Begin();
+                return;
+            }
             _slice = (int)Arg("-slice", 99f);
             // Anything that sets up a test starts clean and leaves your own life alone.
             bool test = Showcase.Requested || Array.Exists(new[] { "-seed", "-pilot", "-slice", "-evening", "-size", "-rot", "-belly" }, a => Text(a) != null);

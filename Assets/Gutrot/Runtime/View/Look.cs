@@ -31,6 +31,8 @@ namespace Gutrot
                      _Fog1 = new Color(0.52f, 0.34f, 0.40f).linear,
                      _Fog2 = new Color(0.14f, 0.035f, 0.028f).linear;
         static Texture2D _white;
+        public static bool Ortho { get; private set; }
+        static readonly int OrthoId = Shader.PropertyToID("_GutOrtho"), CamFwdId = Shader.PropertyToID("_GutCamFwd");
 
         static Color Hex(int v) => new Color((v >> 16 & 255) / 255f, (v >> 8 & 255) / 255f, (v & 255) / 255f);
 
@@ -54,6 +56,10 @@ namespace Gutrot
 
         public static void Build(Camera cam, Transform parent)
         {
+            Ortho = cam.orthographic;
+            Shader.SetGlobalFloat(OrthoId, Ortho ? 1f : 0f);
+            Vector3 camFwd = cam.transform.forward;
+            Shader.SetGlobalVector(CamFwdId, new Vector4(camFwd.x, camFwd.y, camFwd.z, 0f));
             Shader soft = Resources.Load<Shader>("GutSoft"), skin = Resources.Load<Shader>("GutSkin");
             Solid = new Material(soft);
             Gut = new Material(soft);
@@ -118,14 +124,35 @@ namespace Gutrot
             SetRot(0f);
 
             cam.clearFlags = CameraClearFlags.Skybox;
-            cam.nearClipPlane = 0.05f;
-            cam.farClipPlane = 260f;
             cam.allowHDR = true;
             cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
 
             var volume = new GameObject("Post").AddComponent<Volume>();
             volume.transform.SetParent(parent);
-            volume.sharedProfile = Resources.Load<VolumeProfile>("Post");
+            if (Ortho)
+            {
+                // The painted room carries its own light: no grading, no vignette, no bloom, no fog.
+                var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                var tone = profile.Add<Tonemapping>();
+                tone.mode.Override(TonemappingMode.None);
+                var bloom = profile.Add<Bloom>();
+                bloom.intensity.Override(0f);
+                bloom.threshold.Override(1.15f);
+                bloom.scatter.Override(0.32f);
+                var vignette = profile.Add<Vignette>();
+                vignette.intensity.Override(0f);
+                var grade = profile.Add<ColorAdjustments>();
+                grade.saturation.Override(0f);
+                grade.postExposure.Override(0f);
+                grade.contrast.Override(0f);
+                volume.sharedProfile = profile;
+            }
+            else
+            {
+                cam.nearClipPlane = 0.05f;
+                cam.farClipPlane = 260f;
+                volume.sharedProfile = Resources.Load<VolumeProfile>("Post");
+            }
         }
 
         static Texture2D Paint(string name) => Resources.Load<Texture2D>("Paint/" + name);
@@ -267,7 +294,8 @@ namespace Gutrot
             Put("_GutSkyLow", Slide(rot, Rgb(0.80f, 0.91f, 0.97f), Rgb(0.93f, 0.56f, 0.48f), Rgb(0.70f, 0.12f, 0.035f)));
             Put("_GutSkyHigh", Slide(rot, Rgb(0.16f, 0.40f, 0.78f), Rgb(0.28f, 0.16f, 0.42f), Rgb(0.025f, 0.012f, 0.014f)));
             Color fog = Slide(rot, _Fog0, _Fog1, _Fog2);
-            Shader.SetGlobalVector("_GutFog", new Vector4(fog.r, fog.g, fog.b, Mathf.Lerp(0.0042f, 0.011f, rot)));
+            float density = Ortho ? 0f : Mathf.Lerp(0.0042f, 0.011f, rot);
+            Shader.SetGlobalVector("_GutFog", new Vector4(fog.r, fog.g, fog.b, density));
             Shader.SetGlobalFloat("_GutRot", rot);
             if (_sun == null) return;
             _sun.color = Slide(rot, Rgb(1f, 0.97f, 0.90f), Rgb(1f, 0.70f, 0.52f), Rgb(1f, 0.30f, 0.08f));

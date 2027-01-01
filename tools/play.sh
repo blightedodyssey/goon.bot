@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Play a kept build:  tools/play.sh [build] [extra arguments]     e.g. tools/play.sh slice-2 -seed 7
+# Play a kept build:  tools/play.sh [build] [extra arguments]     e.g. tools/play.sh look-2 -seed 7. With nothing: the newest dungeon
 # Uses the faster graphics chip when the laptop has two.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-build=${1:-linux}; shift || true
+build=${1:-dungeon}; shift || true
+# "dungeon" is the newest kept snapshot of the dungeon
+if [ "$build" = dungeon ]; then build=$(ls -td Builds/dungeon-* | head -1); build=${build#Builds/}; fi
+case $build in dungeon-*) set -- -dungeon 1 "$@" ;; esac
+echo "Playing $build"
 run=(); command -v prime-run >/dev/null && run=(prime-run)
 exec "${run[@]}" "Builds/$build/gutrot.x86_64" "$@"

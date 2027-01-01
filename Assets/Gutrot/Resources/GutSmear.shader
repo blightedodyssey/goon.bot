@@ -13,6 +13,8 @@ Shader "Gutrot/Smear"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             float4 _GutOrb;
+            float _GutOrtho;
+            float4 _GutCamFwd;
             #include "Between.hlsl"
             float _GutRot;
 

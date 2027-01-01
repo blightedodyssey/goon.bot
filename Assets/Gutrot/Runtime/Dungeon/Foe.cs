@@ -1,0 +1,356 @@
+using UnityEngine;
+
+namespace Gutrot
+{
+    public enum FoeKind : byte { Nurse, Roller, Hinge }
+
+    public enum FoeMode : byte { Idle, Fold, Tell, Strike, Roll, Stagger }
+
+    public struct Foe
+    {
+        public FoeKind Kind;
+        public FoeMode Mode;
+        public Vector2 P, V, Face, Snap, Goal;
+        public int Parts, Max, HitId, Bounces;
+        public float Radius, Stun, Wait, ModeT, TellDur, Threat, HealIn, Turned;
+        public bool Live, Attacking, Open, Wet, Goaling;
+
+        public static Foe Spawn(FoeKind kind, Vector2 p, int loop)
+        {
+            int max = (kind == FoeKind.Roller ? 6 : kind == FoeKind.Nurse ? 4 : 3) + loop;
+            return new Foe
+            {
+                Kind = kind, P = p, Face = p.sqrMagnitude > 0.01f ? -p.normalized : Vector2.down,
+                Parts = max, Max = max, Live = true,
+                Radius = kind == FoeKind.Roller ? 0.52f : kind == FoeKind.Hinge ? 0.58f : 0.42f,
+                Mode = kind == FoeKind.Hinge ? FoeMode.Fold : FoeMode.Idle,
+                HealIn = 0.6f,
+            };
+        }
+    }
+
+    /// <summary>Three hunters. At most two are in a tell, a strike or a roll. The rest circle, threaten and trade places.</summary>
+    public static class FoeBrain
+    {
+        public static void Assign(Ring ring)
+        {
+            int hot = 0;
+            for (int i = 0; i < ring.FoeN; i++)
+            {
+                if (!ring.Foes[i].Live) continue;
+                if (Busy(ring.Foes[i].Mode)) { Foe f = ring.Foes[i]; f.Attacking = true; ring.Foes[i] = f; hot++; }
+            }
+            for (int pass = 0; pass < 2 && hot < 2; pass++)
+            {
+                int best = -1;
+                float bd = 1e9f;
+                for (int i = 0; i < ring.FoeN; i++)
+                {
+                    Foe f = ring.Foes[i];
+                    if (!f.Live || f.Attacking) continue;
+                    if (pass == 0 && f.Kind == FoeKind.Nurse) continue;
+                    float d = (f.P - ring.Hero.P).sqrMagnitude;
+                    if (d < bd) { bd = d; best = i; }
+                }
+                if (best < 0) continue;
+                Foe g = ring.Foes[best];
+                g.Attacking = true;
+                ring.Foes[best] = g;
+                hot++;
+            }
+        }
+
+        public static void Trade(Ring ring)
+        {
+            int a = -1, c = -1;
+            for (int i = 0; i < ring.FoeN; i++)
+            {
+                if (!ring.Foes[i].Live || ring.Foes[i].Kind == FoeKind.Hinge) continue;
+                if (ring.Foes[i].Attacking && a < 0) a = i;
+                else if (!ring.Foes[i].Attacking && c < 0) c = i;
+            }
+            if (a < 0 || c < 0) return;
+            Foe atk = ring.Foes[a], cir = ring.Foes[c];
+            atk.Goal = cir.P; cir.Goal = atk.P;
+            atk.Goaling = cir.Goaling = true;
+            ring.Foes[a] = atk; ring.Foes[c] = cir;
+        }
+
+        public static void Tick(Ring ring, int i, float dt)
+        {
+            Foe f = ring.Foes[i];
+            if (!f.Live) return;
+            f.Turned = Mathf.Max(0f, f.Turned - dt);
+            f.Wait = Mathf.Max(0f, f.Wait - dt);
+            Vector2 prev = f.P;
+
+            if (f.Stun > 0f)
+            {
+                f.Stun -= dt;
+                f.Mode = FoeMode.Stagger;
+                Slide(ring, ref f, dt, false);
+                After(ring, i, ref f, prev);
+                return;
+            }
+            if (f.Mode == FoeMode.Stagger) { f.Mode = f.Kind == FoeKind.Hinge ? FoeMode.Fold : FoeMode.Idle; f.Attacking = false; }
+
+            if (f.Kind == FoeKind.Nurse) Nurse(ring, i, ref f, dt);
+            else if (f.Kind == FoeKind.Roller) Roller(ring, i, ref f, dt);
+            else Hinge(ring, i, ref f, dt);
+
+            if (f.Mode != FoeMode.Roll && f.Mode != FoeMode.Strike) Slide(ring, ref f, dt, f.Mode != FoeMode.Roll);
+            After(ring, i, ref f, prev);
+        }
+
+        static void Nurse(Ring ring, int self, ref Foe f, float dt)
+        {
+            Vector2 to = ring.Hero.P - f.P;
+            float dist = to.magnitude;
+            if (dist > 0.05f && dist < 2.6f && Vector2.Dot(f.Face, to / dist) < -0.25f)
+            {
+                f.Turned = 1.8f;
+                f.Face = to / dist;
+            }
+            if (!f.Attacking)
+            {
+                f.HealIn -= dt;
+                if (f.Turned <= 0f && f.HealIn <= 0f)
+                {
+                    f.HealIn = 1.15f;
+                    int ally = -1, missing = 0;
+                    for (int i = 0; i < ring.FoeN; i++)
+                    {
+                        if (!ring.Foes[i].Live || ring.Foes[i].Kind == FoeKind.Nurse) continue;
+                        int gap = ring.Foes[i].Max - ring.Foes[i].Parts;
+                        if (gap > missing) { missing = gap; ally = i; }
+                    }
+                    if (ally >= 0)
+                    {
+                        Foe o = ring.Foes[ally];
+                        o.Parts = Mathf.Min(o.Max, o.Parts + 1);
+                        ring.Foes[ally] = o;
+                        Vector2 look = o.P - f.P;
+                        if (look.sqrMagnitude > 0.01f) f.Face = look.normalized;
+                        ring.Say(Note.Heal, ally, f.P, f.Face, 0f, 0f);
+                    }
+                }
+                Wander(ring, ref f, dt);
+                return;
+            }
+            if (f.Mode == FoeMode.Tell) { f.ModeT -= dt; if (f.ModeT <= 0f) Strike(ring, ref f, dist < 2.15f && Mathf.Abs(Vector2.Angle(f.Face, to)) < 70f); return; }
+            if (f.Mode == FoeMode.Strike) { f.ModeT -= dt; if (f.ModeT <= 0f) Rest(ref f, 0.7f); return; }
+            if (f.Wait <= 0f && dist < 6.5f && ring.Hot() < 2) BeginTell(ring, self, ref f, 0.48f);
+            else Wander(ring, ref f, dt);
+        }
+
+        static void Roller(Ring ring, int self, ref Foe f, float dt)
+        {
+            if (f.Mode == FoeMode.Roll)
+            {
+                float speed = 7.2f + ring.Loop * 0.45f;
+                if (f.V.sqrMagnitude < 1f) f.V = f.Face * speed;
+                f.V = f.V.normalized * speed;
+                Vector2 next = f.P + f.V * dt;
+                next = Yard.Push(next, f.Radius, out bool hit, out Vector2 n);
+                if (hit && Vector2.Dot(f.V, n) < 0f)
+                {
+                    f.V = Vector2.Reflect(f.V, n);
+                    f.Face = f.V.normalized;
+                    f.Bounces++;
+                    ring.Say(Note.Bounce, 0, next, n, 0f, 0f);
+                    if (f.Bounces >= 3) { f.Open = true; f.Mode = FoeMode.Idle; f.Attacking = false; f.V = Vector2.zero; f.Wait = 2.2f; }
+                }
+                f.P = next;
+                for (int i = 0; i < ring.FoeN; i++)
+                {
+                    if (i == self || !ring.Foes[i].Live) continue;
+                    Vector2 d = ring.Foes[i].P - f.P;
+                    float need = f.Radius + ring.Foes[i].Radius;
+                    if (d.sqrMagnitude > need * need) continue;
+                    Vector2 dir = d.sqrMagnitude > 1e-4f ? d.normalized : f.Face;
+                    ring.Foes[i].V += dir * 4f;
+                    ring.Foes[i].Stun = Mathf.Max(ring.Foes[i].Stun, 0.28f);
+                    if (ring.Foes[i].Parts > 0) ring.HurtFoe(i, dir, 3f, 1, 0.06f, false);
+                    f.V = Vector2.Reflect(f.V, dir);
+                    f.Bounces++;
+                    break;
+                }
+                Vector2 hero = ring.Hero.P - f.P;
+                if (!ring.Hero.Dead && hero.sqrMagnitude < (f.Radius + Hero.Radius) * (f.Radius + Hero.Radius))
+                    ring.TryHitHero(f.P, 4.5f);
+                if (f.Open) return;
+                return;
+            }
+            if (f.Open) { f.Wait -= 0f; if (f.Wait <= 0f) f.Open = false; }
+            if (f.Mode == FoeMode.Tell)
+            {
+                f.ModeT -= dt;
+                if (f.ModeT <= 0f)
+                {
+                    f.Mode = FoeMode.Roll;
+                    f.Bounces = 0;
+                    f.Open = false;
+                    Vector2 aim = ring.Hero.P - f.P;
+                    f.Face = aim.sqrMagnitude > 0.01f ? aim.normalized : f.Face;
+                    f.V = f.Face * (7.2f + ring.Loop * 0.45f);
+                }
+                return;
+            }
+            float dist = (ring.Hero.P - f.P).magnitude;
+            if (f.Attacking && f.Wait <= 0f && dist < 8f && ring.Hot() < 2) BeginTell(ring, self, ref f, 0.42f);
+            else Wander(ring, ref f, dt);
+        }
+
+        static void Hinge(Ring ring, int self, ref Foe f, float dt)
+        {
+            if (f.Mode == FoeMode.Tell)
+            {
+                f.ModeT -= dt;
+                if (f.ModeT <= 0f)
+                {
+                    f.Mode = FoeMode.Strike;
+                    f.ModeT = 0.12f;
+                    Vector2 d = ring.Hero.P - f.Snap;
+                    if (!ring.Hero.Dead && d.sqrMagnitude < 0.9f * 0.9f) ring.TryHitHero(f.P, 5f);
+                }
+                return;
+            }
+            if (f.Mode == FoeMode.Strike) { f.ModeT -= dt; if (f.ModeT <= 0f) { f.Mode = FoeMode.Fold; Rest(ref f, 1.1f); } return; }
+            f.Mode = FoeMode.Fold;
+            float dist = (ring.Hero.P - f.P).magnitude;
+            if (f.Attacking && f.Wait <= 0f && dist < 7f && ring.Hot() < 2)
+            {
+                f.Snap = ring.Hero.P + ring.Hero.V * 0.35f;
+                BeginTell(ring, self, ref f, 0.40f);
+            }
+            else if (f.Threat <= 0f) { f.Threat = 1.4f; ring.Say(Note.Tell, self, f.P, f.Face, 0f, 0f); }
+            else f.Threat -= dt;
+        }
+
+        static void BeginTell(Ring ring, int self, ref Foe f, float time)
+        {
+            if (ring.Hot() >= 2) { f.Attacking = false; return; }
+            float t = Mathf.Max(0.35f, time - ring.Loop * 0.03f);
+            f.Mode = FoeMode.Tell;
+            f.ModeT = t;
+            f.TellDur = t;
+            f.Attacking = true;
+            Vector2 to = ring.Hero.P - f.P;
+            if (to.sqrMagnitude > 0.01f) f.Face = to.normalized;
+            ring.Foes[self] = f;
+            ring.Say(Note.Tell, self, f.P, f.Face, 0f, 0f);
+        }
+
+        static void Strike(Ring ring, ref Foe f, bool hit)
+        {
+            f.Mode = FoeMode.Strike;
+            f.ModeT = 0.12f;
+            if (hit) ring.TryHitHero(f.P, 3.4f);
+        }
+
+        static void Rest(ref Foe f, float wait)
+        {
+            f.Mode = f.Kind == FoeKind.Hinge ? FoeMode.Fold : FoeMode.Idle;
+            f.Attacking = false;
+            f.Wait = wait;
+        }
+
+        static void Wander(Ring ring, ref Foe f, float dt)
+        {
+            if (f.Goaling)
+            {
+                if ((f.Goal - f.P).sqrMagnitude < 0.35f * 0.35f) f.Goaling = false;
+                else { Steer(ref f, f.Goal, 3.2f, dt); return; }
+            }
+            Vector2 to = ring.Hero.P - f.P;
+            float m = to.magnitude;
+            Vector2 side = m > 0.05f ? new Vector2(-to.y, to.x) / m : Vector2.right;
+            if (((int)f.Kind + f.Max) % 2 == 0) side = -side;
+            Vector2 goal = ring.Hero.P + side * 4.4f;
+            Steer(ref f, goal, 2.5f, dt);
+            if (m > 0.05f) f.Face = Vector2.Lerp(f.Face, to / m, 1f - Mathf.Exp(-6f * dt)).normalized;
+            f.Threat -= dt;
+            if (f.Threat <= 0f) { f.Threat = 1.35f; ring.Say(Note.Tell, 0, f.P, f.Face, 0f, 0f); }
+        }
+
+        static void Steer(ref Foe f, Vector2 goal, float speed, float dt)
+        {
+            Vector2 d = goal - f.P;
+            Vector2 wish = d.sqrMagnitude > 0.04f ? d.normalized * speed : Vector2.zero;
+            f.V = Vector2.MoveTowards(f.V, wish, 28f * dt);
+        }
+
+        static void Slide(Ring ring, ref Foe f, float dt, bool avoid)
+        {
+            Vector2 next = Yard.Push(f.P + f.V * dt, f.Radius, out bool hit, out Vector2 n);
+            if (hit && Vector2.Dot(f.V, n) < 0f)
+            {
+                f.V = Vector2.Reflect(f.V, n) * 0.4f;
+                if (f.V.sqrMagnitude > 4f) { f.Stun = Mathf.Max(f.Stun, 0.2f); ring.Say(Note.Bounce, 0, next, n, 0f, 0f); }
+            }
+            if (avoid && Yard.Drops(f.P, next)) { f.V = Vector2.zero; return; }
+            f.P = next;
+            f.V = Vector2.MoveTowards(f.V, Vector2.zero, (f.Mode == FoeMode.Stagger ? 6f : 10f) * dt);
+        }
+
+        static void After(Ring ring, int i, ref Foe f, Vector2 prev)
+        {
+            if (f.Stun > 0f && Yard.Drops(prev, f.P))
+            {
+                f.Parts--;
+                f.P = prev;
+                f.V = Vector2.zero;
+                f.Stun = Mathf.Max(f.Stun, 0.45f);
+                ring.Say(Note.Fall, i, f.P, Vector2.zero, 0f, 0.05f);
+            }
+            if (Yard.InPool(f.P.x, f.P.y))
+            {
+                f.V *= 0.9f;
+                if (!f.Wet && f.Stun > 0f) { f.Wet = true; f.Parts--; ring.Say(Note.Fall, i, f.P, Vector2.zero, 0f, 0.05f); }
+            }
+            else f.Wet = false;
+            Separate(ring, i, ref f);
+            if (f.Parts <= 0) Die(ring, i, ref f);
+            ring.Foes[i] = f;
+        }
+
+        static void Separate(Ring ring, int i, ref Foe f)
+        {
+            for (int j = 0; j < ring.FoeN; j++)
+            {
+                if (j == i || !ring.Foes[j].Live) continue;
+                Vector2 d = f.P - ring.Foes[j].P;
+                float need = f.Radius + ring.Foes[j].Radius;
+                if (d.sqrMagnitude >= need * need || d.sqrMagnitude < 1e-6f) continue;
+                float m = Mathf.Sqrt(d.sqrMagnitude);
+                Vector2 n = d / m;
+                float push = (need - m) * 0.5f;
+                f.P += n * push;
+                Foe o = ring.Foes[j];
+                o.P -= n * push;
+                if (f.V.sqrMagnitude + o.V.sqrMagnitude > 16f)
+                {
+                    o.Stun = Mathf.Max(o.Stun, 0.16f);
+                    f.Stun = Mathf.Max(f.Stun, 0.12f);
+                }
+                ring.Foes[j] = o;
+            }
+            Vector2 hero = f.P - ring.Hero.P;
+            float gap = f.Radius + Hero.Radius;
+            if (!ring.Hero.Dead && hero.sqrMagnitude < gap * gap && hero.sqrMagnitude > 1e-6f)
+            {
+                f.P += hero.normalized * (gap - Mathf.Sqrt(hero.sqrMagnitude));
+            }
+        }
+
+        static void Die(Ring ring, int i, ref Foe f)
+        {
+            f.Live = false;
+            f.Attacking = false;
+            f.V = Vector2.zero;
+            ring.Say(Note.Die, i, f.P, Vector2.zero, 0f, 0.08f);
+        }
+
+        public static bool Busy(FoeMode mode) => mode == FoeMode.Tell || mode == FoeMode.Strike || mode == FoeMode.Roll;
+    }
+}

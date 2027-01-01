@@ -57,7 +57,7 @@ for name, path in files.items():
     if whole.match(name):
         Image.open(path).convert("RGB").save(out / f"{name}.png")
         continue
-    key = "hero" if name.startswith("hero_") else re.sub(r"_[012]$", "", name)  # The man keeps one frame size, or he jumps about.
+    key = "_".join(name.split("_")[:2]) if name.startswith(("foe_", "boss_tooth")) else "hero" if name.startswith("hero_") else re.sub(r"_[012]$", "", name)  # The man keeps one frame size, or he jumps about.
     sets.setdefault(key, {})[name] = cut(path, not name.startswith(("bush", "flowers", "petal")))
 for key, ims in sets.items():
     size = next(iter(ims.values())).size
