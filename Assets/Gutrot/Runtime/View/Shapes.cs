@@ -151,7 +151,7 @@ namespace Gutrot
                 k.Prism(4, 1.3f, 1.3f, 0.14f, under, cap, Mathf.PI / 4f);
             }
 
-            int level = Mathf.Min(room.Level, 4);
+            int level = Mathf.Min(room.Level, 5);
             int n = 2 + level;
             switch (room.Kind)
             {

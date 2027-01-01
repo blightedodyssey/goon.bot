@@ -40,7 +40,7 @@ namespace Gutrot
             {
                 Vector3 d = Random.onUnitSphere;
                 d.y = Mathf.Abs(d.y) * 1.2f;
-                Color c = colour.linear * Random.Range(0.8f, 1.3f);
+                Color c = Color.Lerp(colour, Look.Butter, Random.Range(0.25f, 0.6f)).linear;
                 c.a = 0.15f;
                 _puffs.Emit(new ParticleSystem.EmitParams
                 {

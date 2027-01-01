@@ -12,15 +12,21 @@ namespace Gutrot
         readonly string _folder;
         readonly float _length;
         readonly float _every;
+        readonly int _wantDives;
         RenderTexture _canvas;
         Camera _cam;
-        float _clock, _nextShot = 1f, _stuck, _spitAt = 9f, _worst;
+        int _dives;
+        float _peekSince, _clock, _nextShot = 1f, _stuck, _spitAt = 9f, _worst;
         int _shot, _frames, _slow;
+        static int _life;
+        bool _saved;
+        float _atTooth;
         Vector3 _was;
 
-        public Pilot(Camera cam, Hud hud, string folder, float length, float every)
+        public Pilot(Camera cam, Hud hud, string folder, float length, float every, int dives)
         {
-            _cam = cam; _folder = folder; _length = length; _every = every;
+            _wantDives = dives;
+            _cam = cam; _folder = folder; _length = _life > 0 ? 8f : length; _every = every;
             if (string.IsNullOrEmpty(folder)) return;
             Directory.CreateDirectory(folder);
             _canvas = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
@@ -31,6 +37,21 @@ namespace Gutrot
         public Intent Think(Orb orb, Meadow meadow, Eye eye, float dt)
         {
             var i = new Intent();
+            if (orb.AteTooth)
+            {
+                if (_atTooth == 0f) { _atTooth = _clock; Report(orb); }
+                i.Restart = _clock > _atTooth + 9f;
+                if (i.Restart) _life++;
+                return i;
+            }
+            if (_dives < _wantDives && orb.Map.Rooms.Count >= 10 + 12 * _dives)
+            {
+                // Look inside, and press swallow once the camera is close.
+                _peekSince += dt;
+                i.Peek = true;
+                i.Swallow = eye.Peek > 0.95f && _peekSince % 0.5f < 0.1f;
+                return i;
+            }
             bool big = Growth.CanSwallow(orb.Radius, Meadow.ToothSize);
             Meal goal = null;
             float best = float.MaxValue;
@@ -62,12 +83,20 @@ namespace Gutrot
             return i;
         }
 
+        public void Dived(Dive dive)
+        {
+            _dives++;
+            _peekSince = 0f;
+            Debug.Log($"PILOT: dive {_dives}, won {dive.Won}, rooms {dive.Run.Plan.Rooms.Length}, hits {dive.Run.Hits}, petals {dive.Run.Petals}, {_clock:0} s");
+        }
+
         /// <summary>Returns true when the run is over.</summary>
         public bool After(Orb orb)
         {
             float dt = Time.unscaledDeltaTime;
             bool settled = _clock > 3f;
             _clock = Mathf.Min(_clock + dt, _clock + 0.5f);
+            if (_saved) { _saved = false; settled = false; } // writing a picture is not the game being slow
             if (settled) { _frames++; _worst = Mathf.Max(_worst, dt); if (dt > 1f / 45f) _slow++; }
             if (_canvas != null && _clock >= _nextShot)
             {
@@ -75,10 +104,13 @@ namespace Gutrot
                 Save(orb);
             }
             if (_clock < _length) return false;
-            Debug.Log($"PILOT: {SystemInfo.graphicsDeviceName}, {_frames / (_clock - 3f):0} fps, worst {_worst * 1000f:0} ms, slow frames {_slow}/{_frames}, " +
-                      $"radius {orb.Radius:0.00}, swallowed {orb.Swallowed}, spat {orb.Spat}, pods {orb.PodsOpened}, rooms {orb.Map.Rooms.Count}, tooth {orb.AteTooth}");
+            Report(orb);
             return true;
         }
+
+        void Report(Orb orb) =>
+            Debug.Log($"PILOT: life {_life}, {_clock:0} s, {SystemInfo.graphicsDeviceName}, {_frames / (_clock - 3f):0} fps, worst {_worst * 1000f:0} ms, slow frames {_slow}/{_frames}, " +
+                      $"radius {orb.Radius:0.00}, swallowed {orb.Swallowed}, spat {orb.Spat}, pods {orb.PodsOpened}, rooms {orb.Map.Rooms.Count}, tooth {orb.AteTooth}");
 
         void Save(Orb orb)
         {
@@ -86,7 +118,8 @@ namespace Gutrot
             var t = new Texture2D(_canvas.width, _canvas.height, TextureFormat.RGB24, false);
             t.ReadPixels(new Rect(0, 0, t.width, t.height), 0, 0);
             RenderTexture.active = null;
-            File.WriteAllBytes(Path.Combine(_folder, $"{_shot++:000}.png"), t.EncodeToPNG());
+            _saved = true;
+            File.WriteAllBytes(Path.Combine(_folder, $"{_life * 500 + _shot++:000}.png"), t.EncodeToPNG());
             Object.Destroy(t);
         }
     }

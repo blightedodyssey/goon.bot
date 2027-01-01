@@ -10,6 +10,7 @@ namespace Gutrot
 
         const float FallTime = 0.42f;
 
+        public BellyView Belly => _belly;
         public BellyMap Map { get; private set; }
         public Vector3 Position { get; private set; }
         public Vector3 Velocity { get; private set; }
@@ -32,7 +33,7 @@ namespace Gutrot
         Transform _body, _shadow, _rider;
         Vector3 _riderLag;
         Meadow _meadow;
-        float _bulk = Growth.StartBulk, _hover, _hoverSpeed, _stretch = 1f, _stretchSpeed, _bulge = 2f, _spitPulse, _spitWait, _glow, _strain, _jelly;
+        float _bulk = Growth.StartBulk, _hover, _hoverSpeed, _stretch = 1f, _stretchSpeed, _bulge = 2f, _spitPulse, _spitWait, _spitWish, _glow, _strain, _jelly;
         Vector3 _lastVelocity;
 
         public void Build(Meadow meadow, int seed)
@@ -69,13 +70,24 @@ namespace Gutrot
             _hover = Position.y;
         }
 
+        /// <summary>A heart swallowed in the belly feeds the whole orb.</summary>
+        public void Digest()
+        {
+            _bulk *= 1.15f;
+            _glow = 1f;
+            _jelly = 0.12f;
+            _stretchSpeed += 9f;
+        }
+
         public void Tick(float dt, Intent want, float cameraYaw, float peek)
         {
             float pace = Mathf.Sqrt(Radius / Growth.StartRadius);
             Meal target = Aim();
             Move(dt, want, cameraYaw, pace, target);
 
-            MouthEvent e = _mouth.Tick(dt, want.Swallow, Inhale(dt, pace));
+            // A spit asked for in the middle of a gulp closes the mouth and goes off as soon as it can.
+            _spitWish = want.Spit ? 0.9f : _spitWish - dt;
+            MouthEvent e = _mouth.Tick(dt, want.Swallow && _spitWish <= 0f, Inhale(dt, pace));
             switch (e)
             {
                 case MouthEvent.Opened: _stretchSpeed -= 3.5f; Sfx.Open(Radius); break;
@@ -90,7 +102,7 @@ namespace Gutrot
             _strain = Mathf.Max(0f, _strain - dt * 3f);
 
             _spitWait -= dt;
-            if (want.Spit && _spitWait <= 0f && !_mouth.Inhaling) Spit(cameraYaw, pace, target);
+            if (_spitWish > 0f && _spitWait <= 0f && !_mouth.Inhaling && _falling.Count == 0) { _spitWish = 0f; Spit(cameraYaw, pace); }
             SpatHits();
             Fall(dt);
             Draw(dt, peek);
@@ -231,14 +243,13 @@ namespace Gutrot
             Game.Freeze(Mathf.Lerp(0.03f, 0.075f, weight));
             Game.Shake(Mathf.Lerp(0.08f, 0.32f, weight));
             Sfx.Gulp(Radius, weight);
-            Fx.Puff(Position + Face * Radius, Look.Skin, 7, Radius * 0.16f, 2.5f);
+            Fx.Puff(Position + Face * Radius, Look.Skin, 6, Radius * 0.08f, 2.5f);
         }
 
-        void Spit(float cameraYaw, float pace, Meal target)
+        void Spit(float cameraYaw, float pace)
         {
             if (Map.Meals == 0 || PetalCount == 0) { _spitWait = 0.3f; _jelly = 0.05f; Sfx.Chomp(Radius); return; }
-            // The last meal may still be falling inward; let it land first.
-            if (_falling.Count > 0 || AteTooth) return;
+            if (AteTooth) return;
             Map.TryTakeLast(out Morsel food, out Room room, out bool gone, out Room neighbour);
             if (gone) _belly.Remove(room); else _belly.Show(room, 0f);
             _belly.Redraw(neighbour);
@@ -248,10 +259,12 @@ namespace Gutrot
             Vector3 aim = Quaternion.Euler(0f, cameraYaw, 0f) * Vector3.forward;
             Meal pod = NearestPod(aim);
             if (pod != null) aim = (pod.Position - Position).normalized;
+            // Just enough lift to fall onto the pod, however far it is.
+            float lift = pod != null ? Meadow.Gravity * 0.5f * (pod.Position - Position).magnitude / (15f * pace) : 3f;
             Face = aim;
             Meal shot = _meadow.Spawn(food, Position);
             shot.Position = Position + aim * (Radius + food.Size);
-            shot.Velocity = aim * (15f * pace) + Vector3.up * (pod != null ? 1.2f : 3f) + Velocity * 0.5f;
+            shot.Velocity = aim * (15f * pace) + Vector3.up * lift + Velocity * (pod != null ? 0f : 0.5f);
             shot.Loose = true;
             shot.SpatFor = 0.7f;
             shot.Spin = 700f;

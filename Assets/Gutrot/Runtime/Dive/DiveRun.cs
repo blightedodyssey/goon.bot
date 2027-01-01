@@ -28,6 +28,7 @@ namespace Gutrot
         readonly List<FoodKind> _held = new List<FoodKind>();
         readonly List<DiveShot> _shots = new List<DiveShot>();
         Vector3 _walk, _knock;
+        float _spitWish;
 
         public readonly DivePlan Plan;
         public readonly Swallow Mouth = new Swallow();
@@ -65,7 +66,9 @@ namespace Gutrot
 
             RoomRule here = RuleOf(Room);
             DivePart bite = here.InMouth(Position - Room.Centre, Facing, Radius);
-            switch (Mouth.Tick(dt, c.Swallow, bite != null))
+            // A spit asked for in the middle of a gulp closes the mouth and goes off as soon as it can.
+            _spitWish = c.Spit ? 0.5f : _spitWish - dt;
+            switch (Mouth.Tick(dt, c.Swallow && _spitWish <= 0f, bite != null))
             {
                 case MouthEvent.Opened: events |= DiveEvents.Opened; break;
                 case MouthEvent.Bit:
@@ -78,8 +81,9 @@ namespace Gutrot
                 case MouthEvent.ClosedFull:
                 case MouthEvent.ClosedEmpty: events |= DiveEvents.Closed; break;
             }
-            if (c.Spit && _held.Count > 0 && !Mouth.Inhaling)
+            if (_spitWish > 0f && _held.Count > 0 && !Mouth.Inhaling)
             {
+                _spitWish = 0f;
                 _shots.Add(new DiveShot { At = Position, Velocity = Facing * ShotSpeed, Kind = _held[_held.Count - 1] });
                 _held.RemoveAt(_held.Count - 1);
                 events |= DiveEvents.Spat;

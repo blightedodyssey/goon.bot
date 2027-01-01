@@ -19,7 +19,7 @@ namespace Gutrot
     /// <summary>The clearing: ground, grass, horizon and everything edible in it.</summary>
     public sealed class Meadow : MonoBehaviour
     {
-        public const float ToothSize = 2f;
+        public const float ToothSize = 2f, Gravity = 17f;
         public static readonly Vector3 Start = new Vector3(0f, 0f, -40f);
         static readonly Vector3 ToothSpot = new Vector3(0f, 0f, 14f);
 
@@ -177,7 +177,7 @@ namespace Gutrot
 
                 if (m.Loose && !m.Inhaled)
                 {
-                    m.Velocity += Vector3.down * (17f * dt);
+                    m.Velocity += Vector3.down * (Gravity * dt);
                     m.Position = Ground.Contain(m.Position + m.Velocity * dt, 1f);
                     float floor = Ground.Height(m.Position) + m.RestHeight;
                     if (m.Position.y < floor)

@@ -281,7 +281,7 @@ def grass_tall(v):
         k.n += norms
         if droop and drops < 4:
             drops += 1
-            tip, r = V(path[-1]), 0.085 + 0.02 * (b % 2)
+            tip, r = V(path[-1]), 0.045 + 0.012 * (b % 2)
             at = tip - UP * r * 1.3
             k.rev([(0, -1), (0.85, -0.45), (0.7, 0.35), (0, 1.5)], 5,
                   lambda p, t: tone(mix(WATER, WHITE, 0.35 + 0.4 * t), 0.25), lambda p: at + p * r)

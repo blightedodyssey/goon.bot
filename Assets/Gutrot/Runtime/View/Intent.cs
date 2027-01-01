@@ -12,6 +12,9 @@ namespace Gutrot
 
     public static class Hands
     {
+        /// <summary>True when the last thing touched was a gamepad, so hints can name its buttons.</summary>
+        public static bool Pad { get; private set; }
+
         public static Intent Read()
         {
             var i = new Intent();
@@ -44,6 +47,8 @@ namespace Gutrot
                 i.Restart |= g.selectButton.wasPressedThisFrame;
                 i.Pause |= g.startButton.wasPressedThisFrame;
             }
+            if (g != null && (g.leftStick.ReadValue().sqrMagnitude > 0.1f || g.rightStick.ReadValue().sqrMagnitude > 0.1f || g.rightTrigger.isPressed || g.startButton.isPressed)) Pad = true;
+            else if (k != null && k.anyKey.isPressed || m != null && (m.leftButton.isPressed || m.delta.ReadValue().sqrMagnitude > 4f)) Pad = false;
             i.Move = Vector2.ClampMagnitude(i.Move, 1f);
             return i;
         }

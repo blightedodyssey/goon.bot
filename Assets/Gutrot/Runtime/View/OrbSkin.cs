@@ -139,6 +139,8 @@ namespace Gutrot
             _petals.RecalculateNormals();
         }
 
+        static readonly float[] Frills = { 90f, 180f, 234f, 306f, 0f };
+
         /// <summary>Petals 0 and 1 are the two broad wings. The rest are the small frill of the lips between them.</summary>
         static void Plan(int p, out float around, out float length, out float breadth)
         {
@@ -148,7 +150,7 @@ namespace Gutrot
                 length = 1.65f; breadth = 0.66f;
                 return;
             }
-            around = new[] { 90f, 180f, 234f, 306f, 0f }[p - 2] * Mathf.Deg2Rad;
+            around = Frills[p - 2] * Mathf.Deg2Rad;
             length = 0.5f; breadth = 0.25f;
         }
 

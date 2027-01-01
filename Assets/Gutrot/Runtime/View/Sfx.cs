@@ -15,6 +15,7 @@ namespace Gutrot
         static AudioClip[] _notes;
         static int _next;
         static readonly float[] Scale = { 1f, 9f / 8f, 5f / 4f, 3f / 2f, 5f / 3f, 2f, 9f / 4f };
+        static readonly int[] Chord = { 0, 2, 3, 5, 6 };
 
         public static void Build(Transform parent)
         {
@@ -50,7 +51,7 @@ namespace Gutrot
                 for (int i = 0; i < 5; i++)
                 {
                     float u = t - i * 0.16f;
-                    if (u > 0f) v += Mathf.Sin(6.283f * 196f * Scale[new[] { 0, 2, 3, 5, 6 }[i]] * u) * Mathf.Exp(-u * 1.5f) * Mathf.Min(1f, u * 60f);
+                    if (u > 0f) v += Mathf.Sin(6.283f * 196f * Scale[Chord[i]] * u) * Mathf.Exp(-u * 1.5f) * Mathf.Min(1f, u * 60f);
                 }
                 return v * 0.22f;
             });

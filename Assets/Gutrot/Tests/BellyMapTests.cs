@@ -90,10 +90,11 @@ namespace Gutrot.Tests
                     if (random.Next(10) < 7)
                     {
                         Morsel food = RandomMeal(random);
+                        bool grows = map.WillGrow(food.Kind);
                         Room room = map.Add(food, out _);
                         eaten.Push(food);
                         if (!ReferenceEquals(map.At(room.Cell), room)) Assert.Fail($"{when}: returned room is not in the map");
-                        if (map.Rooms.Count != Math.Min(before + 1, BellyMap.MaxRooms)) Assert.Fail($"{when}: room count");
+                        if (map.Rooms.Count != before + (grows ? 1 : 0)) Assert.Fail($"{when}: room count");
                     }
                     else
                     {
@@ -116,7 +117,8 @@ namespace Gutrot.Tests
         [Test]
         public void AFullBellyEnrichesRoomsInsteadOfAdding()
         {
-            var map = Fill(3, BellyMap.MaxRooms, 9);
+            var map = Fill(3, 200, 9);
+            if (map.WillGrow(FoodKind.OldTooth)) map.Add(new Morsel(FoodKind.OldTooth, 2f), out _);
             Assert.AreEqual(BellyMap.MaxRooms, map.Rooms.Count);
             string full = Describe(map);
 
@@ -138,6 +140,21 @@ namespace Gutrot.Tests
                 Assert.IsFalse(gone);
             }
             Assert.AreEqual(full, Describe(map));
+        }
+
+        [Test]
+        public void TheBellyIsStillGrowingLateAndKeepsAPlaceForTheTooth()
+        {
+            for (int seed = 0; seed < 50; seed++)
+            {
+                var map = new BellyMap(seed);
+                for (int i = 0; i < 55; i++) map.Add(new Morsel((FoodKind)(i % 6), 1f), out _);
+                Assert.Less(map.Rooms.Count, BellyMap.MaxRooms - 1);
+                for (int i = 0; i < 200; i++) map.Add(new Morsel((FoodKind)(i % 6), 1f), out _);
+                int before = map.Rooms.Count;
+                Assert.AreEqual(FoodKind.OldTooth, map.Add(new Morsel(FoodKind.OldTooth, 2f), out _).Kind);
+                Assert.AreEqual(before + 1, map.Rooms.Count);
+            }
         }
 
         [Test]
@@ -179,8 +196,8 @@ namespace Gutrot.Tests
             for (int i = 0; i < 80; i++)
             {
                 Morsel food = new Morsel((FoodKind)(i % Kinds), 1f);
-                // Only while there is room: an enriched room may be of another kind.
-                if (map.Rooms.Count < BellyMap.MaxRooms) expected[i % Kinds]++;
+                // Only while rooms are being added: an enriched room may be of another kind.
+                if (map.Rooms.Count < BellyMap.EarlyRooms) expected[i % Kinds]++;
                 else break;
                 map.Add(food, out _);
             }
@@ -191,7 +208,7 @@ namespace Gutrot.Tests
         public void ExtentCoversEveryRoom()
         {
             var map = new BellyMap(6);
-            for (int i = 0; i < BellyMap.MaxRooms; i++)
+            for (int i = 0; i < 100; i++)
             {
                 map.Add(new Morsel(FoodKind.Ribcurl, 1f), out _);
                 foreach (Room r in map.Rooms) Assert.LessOrEqual(r.Cell.Centre.magnitude + 1f, map.Extent + 1e-4f);

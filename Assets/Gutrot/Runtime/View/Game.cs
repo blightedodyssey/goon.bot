@@ -8,6 +8,7 @@ namespace Gutrot
     /// <summary>Builds the clearing, runs each part in order every frame, and owns time.</summary>
     public sealed class Game : MonoBehaviour
     {
+        const int DiveRooms = 6;
         static Game _it;
         static int _nextSeed;
 
@@ -16,24 +17,32 @@ namespace Gutrot
         Eye _eye;
         Hud _hud;
         Pilot _pilot;
+        Dive _dive;
+        Camera _cam;
+        int _dives, _won;
+        float _told;
         float _freeze, _finale = -1f, _moved;
-        bool _paused, _peeked;
+        bool _paused, _peeked, _held, _fresh;
+        int _seed, _slice;
+        int _width;
 
         public static void Freeze(float seconds) => _it._freeze = Mathf.Max(_it._freeze, seconds);
-        public static void Shake(float amount) => _it._eye.Shake(amount);
+        public static void Shake(float amount) { if (_it._dive != null) _it._dive.Shake(amount); else _it._eye.Shake(amount); }
 
         void Awake()
         {
             _it = this;
             int seed = _nextSeed != 0 ? _nextSeed : (int)Arg("-seed", Environment.TickCount & 0xffff);
+            _seed = seed;
+            _slice = (int)Arg("-slice", 99f);
             UnityEngine.Random.InitState(seed);
             QualitySettings.vSyncCount = 1;
 
             var cam = new GameObject("Camera") { tag = "MainCamera" }.AddComponent<Camera>();
             cam.gameObject.AddComponent<AudioListener>();
+            _cam = cam;
             Look.Build(cam, transform);
             Look.SetRot(Arg("-rot", 0f));
-            Look.FitResolution();
             Fx.Build(transform);
             Sfx.Build(transform);
             _meadow = new GameObject("Meadow").AddComponent<Meadow>();
@@ -49,7 +58,7 @@ namespace Gutrot
             if (pilot > 0f)
             {
                 QualitySettings.vSyncCount = 0;
-                _pilot = new Pilot(cam, _hud, Text("-shots"), pilot, Arg("-every", 2f));
+                _pilot = new Pilot(cam, _hud, Text("-shots"), pilot, Arg("-every", 2f), (int)Arg("-dives", 0f));
             }
             else Cursor.lockState = CursorLockMode.Locked;
         }
@@ -67,24 +76,33 @@ namespace Gutrot
         void Update()
         {
             float real = Mathf.Min(Time.unscaledDeltaTime, 1f / 20f);
-            Intent want = _pilot != null ? _pilot.Think(_orb, _meadow, _eye, real) : Hands.Read();
+            Intent want = _pilot == null ? Hands.Read() : _dive != null ? _dive.Think(real) : _pilot.Think(_orb, _meadow, _eye, real);
 
             if (want.Pause) SetPaused(!_paused);
             if (want.Restart && (_paused || _finale > 3f)) { Restart(); return; }
-            if (_paused && want.Swallow && Application.isFocused) SetPaused(false);
+            // Holding swallow is how you play, so only a fresh press wakes the game up.
+            if (_paused && want.Swallow && !_held && !want.Pause && Application.isFocused) SetPaused(false);
+            _fresh = want.Swallow && !_held;
+            _held = want.Swallow;
+            if (Screen.width != _width) { _width = Screen.width; Look.FitResolution(); }
 
             bool finale = _finale >= 0f;
-            if (finale) _finale += real;
+            if (finale) _finale += _paused ? 0f : real;
             else if (_orb.AteTooth) { _finale = 0f; Sfx.Sting(); }
             if (finale && _finale < 6f) { want = new Intent { Look = want.Look, Peek = _finale > 0.5f }; }
 
             // One place decides how fast time runs.
             _freeze -= real;
-            float speed = _paused ? 0f : _freeze > 0f ? 0.04f : finale && _finale < 1.2f ? 0.3f : Mathf.Lerp(1f, 0.35f, _eye.Peek);
+            float speed = _paused ? 0f : _freeze > 0f ? 0.04f : finale && _finale < 1.2f ? 0.3f : _dive != null ? 1f : Mathf.Lerp(1f, 0.35f, _eye.Peek);
             Time.timeScale = speed;
             float dt = real * speed;
 
-            if (!_paused)
+            if (!_paused && _dive != null) TickDive(real, dt, want);
+            else if (!_paused && CanDive && want.Swallow && _fresh)
+            {
+                _dive = Dive.Begin(_cam, _orb, _orb.Belly, _eye.Yaw, _seed * 31 + ++_dives);
+            }
+            else if (!_paused)
             {
                 _eye.Turn(want.Look);
                 _orb.Tick(dt, want, _eye.Yaw, _eye.Peek);
@@ -93,25 +111,42 @@ namespace Gutrot
                 _moved += want.Move.magnitude * real;
                 _peeked |= _eye.Peek > 0.9f;
             }
-            Sfx.Hum(_orb.Map, _eye.Peek);
+            Sfx.Hum(_orb.Map, _dive != null ? 1f : _eye.Peek);
             DrawHud(real);
+        }
+
+        /// <summary>"-slice 1" plays the first slice as it was, without the dive.</summary>
+        bool CanDive => _slice > 1 && _finale < 0f && _eye.Peek > 0.9f && _orb.Map.Rooms.Count >= DiveRooms;
+
+        void TickDive(float real, float dt, Intent want)
+        {
+            _dive.Tick(real, dt, want);
+            if (!_dive.Done) return;
+            if (_dive.Won) { _won++; _told = 3.5f; _orb.Digest(); }
+            _pilot?.Dived(_dive);
+            Destroy(_dive.gameObject);
+            _dive = null;
         }
 
         void DrawHud(float real)
         {
             string hint = "", big = "", small = "";
             bool bigEnough = Growth.CanSwallow(_orb.Radius, Meadow.ToothSize);
-            if (_paused) { big = "resting"; small = "Esc or click: keep eating  ·  R: new world  ·  F10: quit"; }
+            if (_paused) { big = "resting"; small = Hands.Pad ? "START: keep eating  ·  SELECT: new world" : "Esc or click: keep eating  ·  R: new world  ·  F10: quit"; }
+            else if (_dive != null) hint = _dive.Hint;
+            else if (_told > 0f) { _told -= real; big = "Digested."; }
             else if (_finale > 2f && _finale < 6f) { big = "It fits."; small = $"{_orb.Map.Rooms.Count} rooms now live in you"; }
-            else if (_finale >= 6f) hint = "R: start again in a new world";
-            else if (_moved < 1.2f) hint = "W A S D to drift  ·  mouse to look";
-            else if (_orb.Swallowed < 3) hint = "hold LEFT MOUSE to turn inside out";
-            else if (_orb.Map.Rooms.Count > 4 && !_peeked) hint = "hold TAB to look inside yourself";
-            else if (_orb.Spat == 0 && _orb.Swallowed > 8 || _orb.PodsOpened == 0 && NearPod()) hint = "RIGHT MOUSE to spit your last meal  ·  sealed pods burst";
+            else if (_finale >= 6f) hint = Hands.Pad ? "SELECT: start again in a new world" : "R: start again in a new world";
+            else if (_moved < 1.2f) hint = Hands.Pad ? "LEFT STICK to drift  ·  RIGHT STICK to look" : "W A S D to drift  ·  mouse to look";
+            else if (_orb.Swallowed < 3) hint = Hands.Pad ? "hold RIGHT TRIGGER to turn inside out" : "hold LEFT MOUSE to turn inside out";
+            else if (_orb.Map.Rooms.Count > 4 && !_peeked) hint = Hands.Pad ? "hold LEFT BUMPER to look inside yourself" : "hold TAB to look inside yourself";
+            else if (_eye.Peek > 0.5f && _slice > 1 && _orb.Map.Rooms.Count >= DiveRooms) hint = Hands.Pad ? "RIGHT TRIGGER to fall in" : "LEFT MOUSE to fall in";
+            else if (_slice > 1 && _dives == 0 && _orb.Map.Rooms.Count > 11) hint = "there is a way down into yourself";
+            else if (_orb.Spat == 0 && _orb.Swallowed > 8 || _orb.PodsOpened == 0 && NearPod()) hint = (Hands.Pad ? "LEFT TRIGGER" : "RIGHT MOUSE") + " to spit your last meal  ·  sealed pods burst";
             else if (bigEnough) hint = "the Old Tooth fits now";
 
             float from = Growth.StartRadius, to = Meadow.ToothSize / Growth.Fits;
-            _hud.Tick(real, hint, (_orb.Radius - from) / (to - from), big, small, _paused);
+            _hud.Tick(real, hint, _dive != null ? -1f : (_orb.Radius - from) / (to - from), big, small, _paused);
         }
 
         bool NearPod()

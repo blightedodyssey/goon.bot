@@ -27,9 +27,9 @@ namespace Gutrot
             _hint = Text(root, 26, Look.Butter);
             Place(_hint, 0, 0, StyleKeyword.Auto, 54);
             _big = Text(root, 64, Look.Butter);
-            Place(_big, 0, 0, Length.Percent(34), StyleKeyword.Auto);
+            Place(_big, 0, 0, Length.Percent(9), StyleKeyword.Auto);
             _small = Text(root, 26, Look.Bone);
-            Place(_small, 0, 0, Length.Percent(47), StyleKeyword.Auto);
+            Place(_small, 0, 0, Length.Percent(20), StyleKeyword.Auto);
             _corner = Text(root, 15, Look.Bone);
             Place(_corner, 16, StyleKeyword.Auto, StyleKeyword.Auto, 12);
             _corner.style.opacity = 0.55f;
@@ -98,7 +98,7 @@ namespace Gutrot
             _fill.style.backgroundColor = progress >= 1f ? Look.Honey : Look.Skin;
             _big.text = big;
             _small.text = small;
-            _bar.style.opacity = big.Length > 0 ? 0 : 1;
+            _bar.style.opacity = big.Length > 0 || progress < 0f ? 0 : 1;
             _shade.style.opacity = dim ? 1 : 0;
         }
     }

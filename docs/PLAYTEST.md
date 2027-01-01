@@ -1,5 +1,7 @@
 # Playtest sheet: slice 1, ten minutes
 
+Run `tools/play.sh slice-2 -slice 1 -seed 5`. `-slice 1` leaves the dive out, so this tests only the meadow.
+
 Play first, answer after. Any "no" gets fixed before anything new is built.
 
 | # | Do this | Question | Yes / No |

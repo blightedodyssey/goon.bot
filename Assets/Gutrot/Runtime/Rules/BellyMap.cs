@@ -40,6 +40,7 @@ namespace Gutrot
     {
         public const int Rings = 3;
         public const int MaxRooms = 1 + 3 * Rings * (Rings + 1);
+        public const int EarlyRooms = 12;
 
         struct Meal { public Morsel Food; public Room Room; public bool Upgrade; public Room Parent; public int Side; }
 
@@ -55,11 +56,19 @@ namespace Gutrot
         public int Meals => _meals.Count;
         public Room At(Hex cell) => _rooms.TryGetValue(cell, out var r) ? r : null;
 
-        /// <summary>Adds a meal. The result is the room it became, or the room it enriched once the belly is full.</summary>
+        /// <summary>
+        /// Early meals each grow a room. After that every second one makes an old room richer, so the belly keeps
+        /// changing until the Old Tooth. The tooth always gets a room of its own.
+        /// </summary>
+        public bool WillGrow(FoodKind kind) =>
+            kind == FoodKind.OldTooth ? _order.Count < MaxRooms
+                : _order.Count < MaxRooms - 1 && (_order.Count < EarlyRooms || _meals.Count % 2 == 0);
+
+        /// <summary>Adds a meal. The result is the room it became, or the room it enriched.</summary>
         public Room Add(Morsel food, out Room changedNeighbour)
         {
             changedNeighbour = null;
-            if (_order.Count >= MaxRooms)
+            if (!WillGrow(food.Kind))
             {
                 Room richer = PickUpgrade(food.Kind);
                 richer.Level++;
