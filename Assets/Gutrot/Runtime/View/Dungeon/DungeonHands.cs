@@ -22,12 +22,15 @@ namespace Gutrot
                 w.Move.y = (k.wKey.isPressed || k.upArrowKey.isPressed ? 1f : 0f) - (k.sKey.isPressed || k.downArrowKey.isPressed ? 1f : 0f);
                 w.Roll = k.spaceKey.wasPressedThisFrame;
                 w.Swap = k.qKey.wasPressedThisFrame;
+                w.Second = k.eKey.wasPressedThisFrame;
+                w.Swallow = k.leftCtrlKey.isPressed;
                 if (k.escapeKey.wasPressedThisFrame) Application.Quit();
             }
             if (m != null)
             {
                 w.Light = m.leftButton.isPressed;
-                w.Second = m.rightButton.wasPressedThisFrame;
+                w.Swallow |= m.rightButton.isPressed;
+                w.Second |= m.middleButton.wasPressedThisFrame;
                 float scroll = m.scroll.ReadValue().y;
                 if (scroll > 0.1f) w.Wheel = 1;
                 else if (scroll < -0.1f) w.Wheel = -1;
@@ -53,11 +56,12 @@ namespace Gutrot
                 Vector2 right = g.rightStick.ReadValue();
                 if (right.sqrMagnitude > 0.16f) w.Aim = Yard.FromScreen(right);
                 w.Light |= g.rightTrigger.isPressed || g.buttonWest.isPressed;
-                w.Second |= g.leftTrigger.wasPressedThisFrame || g.buttonEast.wasPressedThisFrame;
+                w.Swallow |= g.leftTrigger.ReadValue() > 0.45f;
+                w.Second |= g.buttonEast.wasPressedThisFrame || g.buttonNorth.wasPressedThisFrame;
                 w.Roll |= g.buttonSouth.wasPressedThisFrame;
                 w.Swap |= g.rightShoulder.wasPressedThisFrame;
                 if (g.leftShoulder.wasPressedThisFrame) w.Wheel = 1;
-                if (left.sqrMagnitude > 0.1f || right.sqrMagnitude > 0.1f || g.rightTrigger.isPressed) Pad = true;
+                if (left.sqrMagnitude > 0.1f || right.sqrMagnitude > 0.1f || g.rightTrigger.isPressed || g.leftTrigger.ReadValue() > 0.2f) Pad = true;
             }
             if (k != null && k.anyKey.isPressed || m != null && (m.leftButton.isPressed || m.delta.ReadValue().sqrMagnitude > 4f)) Pad = false;
             w.Move = Vector2.ClampMagnitude(w.Move, 1f);

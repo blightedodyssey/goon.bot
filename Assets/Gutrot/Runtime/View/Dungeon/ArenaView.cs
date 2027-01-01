@@ -159,6 +159,18 @@ namespace Gutrot
             }
             if (_ring != null)
             {
+                Hero mouth = _ring.Hero;
+                float glow = mouth.Open ? 0.62f + 0.14f * Mathf.Sin(t * 26f) : mouth.Gullet != Gullet.Empty ? 0.28f : 0.09f;
+                Color gold = Look.Honey.linear;
+                _room.Lamp(new Vector3(mouth.P.x, mouth.Feet + 0.82f, mouth.P.y), mouth.Open ? 4.4f : 1.8f,
+                    new Color(gold.r * glow, gold.g * glow, gold.b * glow, 1f));
+                if (_ring.Won)
+                {
+                    Hero h = _ring.Hero;
+                    float k = 0.28f + 0.1f * Mathf.Sin(t * 7f);
+                    Color g = Look.Honey.linear;
+                    _room.Lamp(new Vector3(h.P.x, h.Feet + 0.9f, h.P.y), 9f, new Color(g.r * k, g.g * k, g.b * k, 1f));
+                }
                 for (int i = 0; i < _ring.NoteN; i++)
                 {
                     Note n = _ring.Notes[i];

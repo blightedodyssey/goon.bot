@@ -12,8 +12,8 @@ namespace Gutrot
         public FoeMode Mode;
         public Vector2 P, V, Face, Snap, Goal;
         public int Parts, Max, HitId, Bounces;
-        public float Radius, Stun, Wait, ModeT, TellDur, Threat, HealIn, Turned;
-        public bool Live, Attacking, Open, Wet, Goaling;
+        public float Radius, Stun, Wait, ModeT, TellDur, Threat, HealIn, Turned, Enter, Squash, Slow;
+        public bool Live, Attacking, Open, Wet, Goaling, Pinned;
 
         public static Foe Spawn(FoeKind kind, Vector2 p, int loop)
         {
@@ -21,7 +21,7 @@ namespace Gutrot
             return new Foe
             {
                 Kind = kind, P = p, Face = p.sqrMagnitude > 0.01f ? -p.normalized : Vector2.down,
-                Parts = max, Max = max, Live = true,
+                Parts = max, Max = max, Live = true, Slow = 1f,
                 Radius = kind == FoeKind.Roller ? 0.52f : kind == FoeKind.Hinge ? 0.58f : 0.42f,
                 Mode = kind == FoeKind.Hinge ? FoeMode.Fold : FoeMode.Idle,
                 HealIn = 0.6f,
@@ -37,7 +37,7 @@ namespace Gutrot
             int hot = 0;
             for (int i = 0; i < ring.FoeN; i++)
             {
-                if (!ring.Foes[i].Live) continue;
+                if (!ring.Foes[i].Live || ring.Foes[i].Enter > 0f) continue;
                 if (Busy(ring.Foes[i].Mode)) { Foe f = ring.Foes[i]; f.Attacking = true; ring.Foes[i] = f; hot++; }
             }
             for (int pass = 0; pass < 2 && hot < 2; pass++)
@@ -47,7 +47,7 @@ namespace Gutrot
                 for (int i = 0; i < ring.FoeN; i++)
                 {
                     Foe f = ring.Foes[i];
-                    if (!f.Live || f.Attacking) continue;
+                    if (!f.Live || f.Attacking || f.Enter > 0f) continue;
                     if (pass == 0 && f.Kind == FoeKind.Nurse) continue;
                     float d = (f.P - ring.Hero.P).sqrMagnitude;
                     if (d < bd) { bd = d; best = i; }
@@ -65,7 +65,7 @@ namespace Gutrot
             int a = -1, c = -1;
             for (int i = 0; i < ring.FoeN; i++)
             {
-                if (!ring.Foes[i].Live || ring.Foes[i].Kind == FoeKind.Hinge) continue;
+                if (!ring.Foes[i].Live || ring.Foes[i].Kind == FoeKind.Hinge || ring.Foes[i].Enter > 0f) continue;
                 if (ring.Foes[i].Attacking && a < 0) a = i;
                 else if (!ring.Foes[i].Attacking && c < 0) c = i;
             }
@@ -80,6 +80,7 @@ namespace Gutrot
         {
             Foe f = ring.Foes[i];
             if (!f.Live) return;
+            f.Squash = Mathf.Max(0f, f.Squash - dt * 5f);
             f.Turned = Mathf.Max(0f, f.Turned - dt);
             f.Wait = Mathf.Max(0f, f.Wait - dt);
             Vector2 prev = f.P;
@@ -89,6 +90,26 @@ namespace Gutrot
                 f.Stun -= dt;
                 f.Mode = FoeMode.Stagger;
                 Slide(ring, ref f, dt, false);
+                After(ring, i, ref f, prev);
+                return;
+            }
+            if (f.Pinned) f.Pinned = false;
+            if (f.Enter > 0f)
+            {
+                f.Enter -= dt;
+                f.Attacking = false;
+                Vector2 to = f.Goal - f.P;
+                float m = to.magnitude;
+                if (m > 0.05f)
+                {
+                    f.P += to / m * Mathf.Min(m, 5.5f * dt);
+                    f.Face = to / m;
+                }
+                else f.Enter = 0f;
+                f.P = Yard.Push(f.P, f.Radius, out _, out _);
+                f.V = Vector2.zero;
+                f.Mode = f.Kind == FoeKind.Hinge ? FoeMode.Fold : FoeMode.Idle;
+                if (f.Enter <= 0f) f.Goaling = false;
                 After(ring, i, ref f, prev);
                 return;
             }
@@ -139,7 +160,7 @@ namespace Gutrot
             }
             if (f.Mode == FoeMode.Tell) { f.ModeT -= dt; if (f.ModeT <= 0f) Strike(ring, ref f, dist < 2.15f && Mathf.Abs(Vector2.Angle(f.Face, to)) < 70f); return; }
             if (f.Mode == FoeMode.Strike) { f.ModeT -= dt; if (f.ModeT <= 0f) Rest(ref f, 0.7f); return; }
-            if (f.Wait <= 0f && dist < 6.5f && ring.Hot() < 2) BeginTell(ring, self, ref f, 0.48f);
+            if (f.Wait <= 0f && dist < 6.5f && ring.Hot() < 2) BeginTell(ring, self, ref f, 0.5f);
             else Wander(ring, ref f, dt);
         }
 
@@ -147,7 +168,7 @@ namespace Gutrot
         {
             if (f.Mode == FoeMode.Roll)
             {
-                float speed = 7.2f + ring.Loop * 0.45f;
+                float speed = RollSpeed(ring, f);
                 if (f.V.sqrMagnitude < 1f) f.V = f.Face * speed;
                 f.V = f.V.normalized * speed;
                 Vector2 next = f.P + f.V * dt;
@@ -177,7 +198,17 @@ namespace Gutrot
                 }
                 Vector2 hero = ring.Hero.P - f.P;
                 if (!ring.Hero.Dead && hero.sqrMagnitude < (f.Radius + Hero.Radius) * (f.Radius + Hero.Radius))
-                    ring.TryHitHero(f.P, 4.5f);
+                {
+                    if (ring.TryHitHero(f.P, 4.5f, Gullet.Stone))
+                    {
+                        f.Mode = FoeMode.Stagger;
+                        f.Attacking = false;
+                        f.V = -f.Face * 4f;
+                        f.Stun = Mathf.Max(f.Stun, 0.4f);
+                        f.Squash = 1f;
+                        return;
+                    }
+                }
                 if (f.Open) return;
                 return;
             }
@@ -192,14 +223,16 @@ namespace Gutrot
                     f.Open = false;
                     Vector2 aim = ring.Hero.P - f.P;
                     f.Face = aim.sqrMagnitude > 0.01f ? aim.normalized : f.Face;
-                    f.V = f.Face * (7.2f + ring.Loop * 0.45f);
+                    f.V = f.Face * RollSpeed(ring, f);
                 }
                 return;
             }
             float dist = (ring.Hero.P - f.P).magnitude;
-            if (f.Attacking && f.Wait <= 0f && dist < 8f && ring.Hot() < 2) BeginTell(ring, self, ref f, 0.42f);
+            if (f.Attacking && f.Wait <= 0f && dist < 8f && ring.Hot() < 2) BeginTell(ring, self, ref f, 0.5f);
             else Wander(ring, ref f, dt);
         }
+
+        static float RollSpeed(Ring ring, Foe f) => (7.2f + ring.Loop * 0.45f) * (f.Slow > 0.01f ? f.Slow : 1f);
 
         static void Hinge(Ring ring, int self, ref Foe f, float dt)
         {
@@ -211,7 +244,7 @@ namespace Gutrot
                     f.Mode = FoeMode.Strike;
                     f.ModeT = 0.12f;
                     Vector2 d = ring.Hero.P - f.Snap;
-                    if (!ring.Hero.Dead && d.sqrMagnitude < 0.9f * 0.9f) ring.TryHitHero(f.P, 5f);
+                    if (!ring.Hero.Dead && d.sqrMagnitude < 0.9f * 0.9f) ring.TryHitHero(f.P, 5f, Gullet.Jaw);
                 }
                 return;
             }
@@ -221,16 +254,15 @@ namespace Gutrot
             if (f.Attacking && f.Wait <= 0f && dist < 7f && ring.Hot() < 2)
             {
                 f.Snap = ring.Hero.P + ring.Hero.V * 0.35f;
-                BeginTell(ring, self, ref f, 0.40f);
+                BeginTell(ring, self, ref f, 0.48f);
             }
-            else if (f.Threat <= 0f) { f.Threat = 1.4f; ring.Say(Note.Tell, self, f.P, f.Face, 0f, 0f); }
-            else f.Threat -= dt;
+            else Wander(ring, ref f, dt);
         }
 
         static void BeginTell(Ring ring, int self, ref Foe f, float time)
         {
             if (ring.Hot() >= 2) { f.Attacking = false; return; }
-            float t = Mathf.Max(0.35f, time - ring.Loop * 0.03f);
+            float t = Mathf.Max(0.40f, time - ring.Loop * 0.02f);
             f.Mode = FoeMode.Tell;
             f.ModeT = t;
             f.TellDur = t;
@@ -245,7 +277,7 @@ namespace Gutrot
         {
             f.Mode = FoeMode.Strike;
             f.ModeT = 0.12f;
-            if (hit) ring.TryHitHero(f.P, 3.4f);
+            if (hit) ring.TryHitHero(f.P, 3.4f, Gullet.Spore);
         }
 
         static void Rest(ref Foe f, float wait)
@@ -266,23 +298,24 @@ namespace Gutrot
             float m = to.magnitude;
             Vector2 side = m > 0.05f ? new Vector2(-to.y, to.x) / m : Vector2.right;
             if (((int)f.Kind + f.Max) % 2 == 0) side = -side;
-            Vector2 goal = ring.Hero.P + side * 4.4f;
-            Steer(ref f, goal, 2.5f, dt);
+            Vector2 goal = ring.Hero.P + side * 4.6f;
+            Steer(ref f, goal, 2.6f, dt);
             if (m > 0.05f) f.Face = Vector2.Lerp(f.Face, to / m, 1f - Mathf.Exp(-6f * dt)).normalized;
-            f.Threat -= dt;
-            if (f.Threat <= 0f) { f.Threat = 1.35f; ring.Say(Note.Tell, 0, f.P, f.Face, 0f, 0f); }
         }
 
         static void Steer(ref Foe f, Vector2 goal, float speed, float dt)
         {
             Vector2 d = goal - f.P;
-            Vector2 wish = d.sqrMagnitude > 0.04f ? d.normalized * speed : Vector2.zero;
+            float slow = f.Slow > 0.01f ? f.Slow : 1f;
+            Vector2 wish = d.sqrMagnitude > 0.04f ? d.normalized * speed * slow : Vector2.zero;
             f.V = Vector2.MoveTowards(f.V, wish, 28f * dt);
         }
 
         static void Slide(Ring ring, ref Foe f, float dt, bool avoid)
         {
-            Vector2 next = Yard.Push(f.P + f.V * dt, f.Radius, out bool hit, out Vector2 n);
+            if (f.Pinned) { f.V = Vector2.zero; return; }
+            float slow = f.Slow > 0.01f ? f.Slow : 1f;
+            Vector2 next = Yard.Push(f.P + f.V * dt * slow, f.Radius, out bool hit, out Vector2 n);
             if (hit && Vector2.Dot(f.V, n) < 0f)
             {
                 f.V = Vector2.Reflect(f.V, n) * 0.4f;
@@ -325,9 +358,9 @@ namespace Gutrot
                 float m = Mathf.Sqrt(d.sqrMagnitude);
                 Vector2 n = d / m;
                 float push = (need - m) * 0.5f;
-                f.P += n * push;
+                if (!f.Pinned) f.P += n * push;
                 Foe o = ring.Foes[j];
-                o.P -= n * push;
+                if (!o.Pinned) o.P -= n * push;
                 if (f.V.sqrMagnitude + o.V.sqrMagnitude > 16f)
                 {
                     o.Stun = Mathf.Max(o.Stun, 0.16f);
@@ -337,18 +370,24 @@ namespace Gutrot
             }
             Vector2 hero = f.P - ring.Hero.P;
             float gap = f.Radius + Hero.Radius;
-            if (!ring.Hero.Dead && hero.sqrMagnitude < gap * gap && hero.sqrMagnitude > 1e-6f)
-            {
+            if (!f.Pinned && !ring.Hero.Dead && hero.sqrMagnitude < gap * gap && hero.sqrMagnitude > 1e-6f)
                 f.P += hero.normalized * (gap - Mathf.Sqrt(hero.sqrMagnitude));
-            }
         }
 
         static void Die(Ring ring, int i, ref Foe f)
         {
             f.Live = false;
             f.Attacking = false;
+            f.Pinned = false;
             f.V = Vector2.zero;
             ring.Say(Note.Die, i, f.P, Vector2.zero, 0f, 0.08f);
+            bool last = true;
+            for (int j = 0; j < ring.FoeN; j++) if (j != i && ring.Foes[j].Live) last = false;
+            if (last)
+            {
+                if (ring.MoodLeft < 0.55f) ring.MoodLeft = 0.55f;
+                ring.MoodScale = 0.28f;
+            }
         }
 
         public static bool Busy(FoeMode mode) => mode == FoeMode.Tell || mode == FoeMode.Strike || mode == FoeMode.Roll;

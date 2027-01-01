@@ -25,11 +25,18 @@ namespace Gutrot
 
         public void Kick(Vector2 dir, float amount)
         {
+            if (dir.sqrMagnitude < 1e-6f) return;
+            dir.Normalize();
+            Vector3 world = new Vector3(dir.x, 0f, dir.y);
             Vector3 right = transform.right;
             right.y = 0f;
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
             if (right.sqrMagnitude > 1e-4f) right.Normalize();
-            _kick += right * (dir.x * 0.22f + dir.y * 0.08f) + Vector3.up * (amount * 0.55f);
-            if (_kick.sqrMagnitude > 0.2f) _kick = _kick.normalized * 0.45f;
+            if (fwd.sqrMagnitude > 1e-4f) fwd.Normalize();
+            float kick = 0.22f + amount * 2.4f;
+            _kick += right * (Vector3.Dot(world, right) * kick) + Vector3.up * (Mathf.Abs(Vector3.Dot(world, fwd)) * kick * 0.4f);
+            if (_kick.sqrMagnitude > 0.32f) _kick = _kick.normalized * 0.56f;
         }
 
         public void Tick(float real, float scaled, Ring ring)
@@ -56,7 +63,7 @@ namespace Gutrot
             var want = new Vector3(p.x + lead.x, feet + 0.4f, p.y + lead.y);
             if (!_have) { _focus = want; _have = true; }
             else _focus = Vector3.Lerp(_focus, want, 1f - Mathf.Exp(-7f * Mathf.Max(0f, scaled)));
-            _kick = Vector3.Lerp(_kick, Vector3.zero, 1f - Mathf.Exp(-10f * real));
+            _kick = Vector3.Lerp(_kick, Vector3.zero, 1f - Mathf.Exp(-9f * Mathf.Max(0f, scaled)));
             Vector3 focus = _room != null ? _room.Hold(_focus, Size * 2f, Cam.aspect) : _focus;
             Quaternion rot = Quaternion.Euler(Pitch, Yaw, 0f);
             Vector3 fwd = rot * Vector3.forward;

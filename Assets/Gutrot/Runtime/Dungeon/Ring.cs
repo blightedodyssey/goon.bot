@@ -4,7 +4,7 @@ namespace Gutrot
 {
     public struct Note
     {
-        public const byte Hit = 1, Hero = 2, Tell = 3, Fall = 4, Die = 5, Bounce = 6, Hook = 7, Spore = 8, Heal = 9, Roll = 10;
+        public const byte Hit = 1, Hero = 2, Tell = 3, Fall = 4, Die = 5, Bounce = 6, Hook = 7, Spore = 8, Heal = 9, Roll = 10, Win = 11, Swallow = 12, Spit = 13;
         public byte What;
         public int Who;
         public Vector2 At, Dir;
@@ -18,30 +18,45 @@ namespace Gutrot
         public readonly Foe[] Foes = new Foe[8];
         public readonly Spore[] Spores = new Spore[24];
         public readonly Note[] Notes = new Note[32];
-        public int FoeN, NoteN, Wave, Loop, Hits, Rolls, Deaths, SporeOrder, SporeNext = 0;
-        public int JawWho = -1, HookWho = -1, ShotFrom = -1;
+        public int FoeN, NoteN, Wave, Loop, Hits, Rolls, Deaths, Swallows, Spits, SporeOrder, SporeNext;
+        public int JawWho = -1, HookWho = -1, ShotFrom = -1, TossWho = -1, TossMask;
         public float Stop, Breath, PackIn, TradeIn = 1.2f, JawT, HookAge, ShotAge, PopIn, Scaled;
-        public bool Waves = true, Between, HookOn, HookPull, HookSmall, ShotOn, Popping;
-        public bool WasLight, WasRoll, WasSecond, WasSwap;
-        public Vector2 HookP, HookV, ShotP, ShotV;
+        public float MoodLeft, MoodScale = 1f, TossAge, TossPower, TossHold;
+        public bool Waves = true, Between, Won, HookOn, HookPull, HookSmall, ShotOn, Popping, TossOn, TossLatched;
+        public bool WasLight, WasRoll, WasSecond, WasSwap, WasSwallow;
+        public Gullet TossKind;
+        public Vector2 HookP, HookV, ShotP, ShotV, TossP, TossV;
 
-        static readonly FoeKind[] Script =
+        struct Spawn
         {
-            FoeKind.Nurse, FoeKind.Roller,
-            FoeKind.Roller, FoeKind.Roller, FoeKind.Hinge,
-            FoeKind.Nurse, FoeKind.Roller, FoeKind.Hinge,
-            FoeKind.Nurse, FoeKind.Nurse, FoeKind.Roller, FoeKind.Roller, FoeKind.Hinge,
+            public FoeKind Kind;
+            public int Gate;
+            public float Wait;
+        }
+        static readonly Spawn[] First =
+        {
+            new Spawn { Kind = FoeKind.Nurse, Gate = 1, Wait = 0.8f },
+            new Spawn { Kind = FoeKind.Nurse, Gate = 2, Wait = 1.3f },
         };
-        static readonly int[] At = { 0, 2, 5, 8 };
-        static readonly int[] Len = { 2, 3, 3, 5 };
-        static readonly Vector2[] Gate =
+        static readonly Spawn[] Mix =
         {
-            new Vector2(-8f, 8.4f), new Vector2(7.2f, 8.2f), new Vector2(-8.2f, -8.2f),
-            new Vector2(8.2f, 0.2f), new Vector2(0.2f, 8.6f), new Vector2(-8.4f, 0.6f),
+            new Spawn { Kind = FoeKind.Nurse, Gate = 2, Wait = 0.4f },
+            new Spawn { Kind = FoeKind.Roller, Gate = 4 },
+            new Spawn { Kind = FoeKind.Hinge, Gate = 1 },
         };
-        static readonly Vector2[] Plate =
+        static readonly Spawn[] Low =
         {
-            new Vector2(6.4f, 1.4f), new Vector2(-6.2f, 1.6f), new Vector2(5.6f, -8.6f), new Vector2(-2.2f, 2.5f),
+            new Spawn { Kind = FoeKind.Roller, Gate = 0 },
+            new Spawn { Kind = FoeKind.Hinge, Gate = 3 },
+            new Spawn { Kind = FoeKind.Nurse, Gate = 4, Wait = 0.3f },
+        };
+        static readonly Spawn[] Hard =
+        {
+            new Spawn { Kind = FoeKind.Roller, Gate = 1 },
+            new Spawn { Kind = FoeKind.Hinge, Gate = 2 },
+            new Spawn { Kind = FoeKind.Nurse, Gate = 0 },
+            new Spawn { Kind = FoeKind.Hinge, Gate = 4 },
+            new Spawn { Kind = FoeKind.Roller, Gate = 3 },
         };
 
         public Ring(int seed) : this(seed, true) { }
@@ -62,6 +77,14 @@ namespace Gutrot
                 Stop -= held;
                 dt = real - held + held * 0.04f;
             }
+            if (MoodLeft > 0f)
+            {
+                float held = Mathf.Min(MoodLeft, real);
+                MoodLeft -= held;
+                float k = real > 1e-5f ? held / real : 1f;
+                float scale = MoodScale <= 0f ? 0.3f : MoodScale;
+                dt *= Mathf.Lerp(1f, scale, k);
+            }
             if (dt > 0.05f) dt = 0.05f;
             Scaled = dt;
             NoteN = 0;
@@ -70,6 +93,7 @@ namespace Gutrot
             RibHook.Tick(this, dt);
             Jawbone.Tick(this, dt);
             SporeBell.Tick(this, dt);
+            Gulp.Tick(this, dt);
             PackIn -= dt;
             if (PackIn <= 0f) { PackIn = 0.45f; FoeBrain.Assign(this); }
             TradeIn -= dt;
@@ -81,6 +105,7 @@ namespace Gutrot
             WasRoll = w.Roll;
             WasSecond = w.Second;
             WasSwap = w.Swap;
+            WasSwallow = w.Swallow;
         }
 
         public int Hot()
@@ -118,39 +143,97 @@ namespace Gutrot
             else if (Hero.SwingKind == WeaponKind.Bell) SporeBell.Drop(this, Hero.Move == WeaponBook.Heavy);
         }
 
-        public void TryHitHero(Vector2 from, float push)
+        public bool InFront(Vector2 from)
         {
-            if (Hero.SafeLeft > 0f || Hero.Dead || Hero.Falling) return;
+            Vector2 to = from - Hero.P;
+            if (to.sqrMagnitude < 0.02f) return true;
+            Vector2 face = Hero.Face.sqrMagnitude > 1e-4f ? Hero.Face : Vector2.up;
+            return Vector2.Angle(face, to) <= Hero.Mouth;
+        }
+
+        /// <summary>True when the hole ate it. False when it landed, or when he was not there to be hit.</summary>
+        public bool TryHitHero(Vector2 from, float push, Gullet kind = Gullet.Bolt)
+        {
+            if (Hero.SafeLeft > 0f || Hero.Dead || Hero.Falling) return false;
+            if (Hero.Open && Hero.Gullet == Gullet.Empty && InFront(from))
+            {
+                if (kind == Gullet.Empty) kind = Gullet.Bolt;
+                Hero.Gullet = kind;
+                Hero.HeldPower = push;
+                Hero.Perfect = Hero.OpenFor <= Hero.PerfectWindow;
+                Hero.Open = false;
+                Hero.WhiffLeft = 0f;
+                Swallows++;
+                if (Hero.Perfect)
+                {
+                    MoodLeft = Mathf.Max(MoodLeft, 0.25f);
+                    MoodScale = 0.3f;
+                }
+                Vector2 dir = Hero.P - from;
+                if (dir.sqrMagnitude < 1e-4f) dir = Hero.Face.sqrMagnitude > 1e-4f ? Hero.Face : Vector2.up;
+                else dir.Normalize();
+                Say(Note.Swallow, (int)kind, Hero.P, dir, Hero.Perfect ? 2f : 1f, 0f);
+                return true;
+            }
             Hero.Petals--;
-            Vector2 dir = Hero.P - from;
-            if (dir.sqrMagnitude < 1e-4f) dir = Vector2.right;
-            else dir.Normalize();
-            Hero.V += dir * push * 0.45f;
+            Hero.Open = false;
+            Hero.WhiffLeft = 0f;
+            Vector2 away = Hero.P - from;
+            if (away.sqrMagnitude < 1e-4f) away = Vector2.right;
+            else away.Normalize();
+            Hero.V += away * push * 0.45f;
             Hero.Hurt = 0.32f;
             if (Hero.Phase == HeroPhase.Windup || Hero.Phase == HeroPhase.Active || Hero.Phase == HeroPhase.Charge)
                 Hero.Phase = HeroPhase.Idle;
-            Say(Note.Hero, -1, Hero.P, dir, push, 0.07f);
+            Say(Note.Hero, -1, Hero.P, away, push, 0.07f);
             Stop = Mathf.Max(Stop, 0.07f);
-            if (Hero.Petals <= 0) { Hero.Dead = true; Hero.Down = 0f; }
+            if (Hero.Petals <= 0) { Hero.Dead = true; Hero.Down = 0f; Hero.Open = false; }
+            return false;
+        }
+
+        public void Spit()
+        {
+            if (Hero.Gullet == Gullet.Empty || Hero.Dead) return;
+            bool perfect = Hero.Perfect;
+            float mul = perfect ? 3f : 1.5f;
+            float power = Mathf.Max(0.5f, Hero.HeldPower * mul);
+            Vector2 dir = Hero.Face.sqrMagnitude > 1e-4f ? Hero.Face.normalized : Vector2.up;
+            Gulp.Launch(this, Hero.Gullet, Hero.P, dir, power);
+            Hero.Gullet = Gullet.Empty;
+            Hero.Perfect = false;
+            Hero.Open = false;
+            Hero.WhiffLeft = 0f;
+            Spits++;
+            Say(Note.Spit, perfect ? 1 : 0, Hero.P, dir, power, 0.02f);
+            Hero.Phase = HeroPhase.Recover;
+            Hero.Wind = 0f;
+            Hero.Live = 0f;
+            Hero.Back = 0.1f;
+            Hero.At = 0f;
+            Hero.Fired = true;
+            Hero.Move = -1;
+            Hero.Buf = Btn.None;
+            Hero.BufLeft = 0f;
+            Hero.V -= dir * 2.4f;
         }
 
         public void Strike(int i, Vector2 dir, float push, int hurt) => HurtFoe(i, dir, push, hurt, 0.08f, true);
 
-        public void HurtFoe(int i, Vector2 dir, float push, int hurt, float freeze, bool fromHero)
+        public void HurtFoe(int i, Vector2 dir, float push, int hurt, float freeze, bool fromHero, bool knock = false)
         {
             if (i < 0 || i >= FoeN || !Foes[i].Live) return;
             Foe f = Foes[i];
             if (dir.sqrMagnitude > 1e-4f) dir.Normalize();
             else dir = Vector2.right;
             bool rolling = f.Kind == FoeKind.Roller && f.Mode == FoeMode.Roll;
-            if (rolling && f.V.sqrMagnitude > 0.5f)
+            if (rolling && f.V.sqrMagnitude > 0.5f && !knock)
             {
                 float speed = f.V.magnitude;
                 f.V = (f.V.normalized + dir * 0.9f).normalized * speed;
                 f.Face = f.V.normalized;
             }
-            bool crack = fromHero && (Hero.SwingKind == WeaponKind.Jaw || Hero.Move == WeaponBook.Heavy);
-            if (f.Kind == FoeKind.Roller && !f.Open && !crack) hurt = 0;
+            bool crack = knock || (fromHero && (Hero.SwingKind == WeaponKind.Jaw || Hero.Move == WeaponBook.Heavy));
+            if (rolling && !f.Open && !crack) hurt = 0;
             f.HitId = Hero.SwingId;
             if (hurt > 0)
             {
@@ -159,7 +242,8 @@ namespace Gutrot
                 Say(Note.Hit, i, f.P, dir, push, freeze);
                 Stop = Mathf.Max(Stop, freeze);
             }
-            if (!rolling)
+            f.Squash = 1f;
+            if (!rolling || knock)
             {
                 float mass = f.Kind == FoeKind.Roller ? 2.6f : f.Kind == FoeKind.Hinge ? 1.5f : 1f;
                 f.V += dir * (push / mass);
@@ -172,7 +256,15 @@ namespace Gutrot
             {
                 f.Live = false;
                 f.Attacking = false;
+                f.Pinned = false;
                 Say(Note.Die, i, f.P, dir, 0f, 0.08f);
+                bool last = true;
+                for (int j = 0; j < FoeN; j++) if (j != i && Foes[j].Live) last = false;
+                if (last)
+                {
+                    if (MoodLeft < 0.55f) MoodLeft = 0.55f;
+                    MoodScale = 0.28f;
+                }
             }
             Foes[i] = f;
         }
@@ -218,32 +310,69 @@ namespace Gutrot
         {
             bool any = false;
             for (int i = 0; i < FoeN; i++) if (Foes[i].Live) any = true;
-            if (!any && !Between) { Between = true; Breath = 2.4f; }
+            if (!any && !Between)
+            {
+                Between = true;
+                if (Wave == 3)
+                {
+                    Won = true;
+                    Breath = 2.8f;
+                    Stop = Mathf.Max(Stop, 0.22f);
+                    Say(Note.Win, -1, Hero.P, Vector2.zero, 0f, 0f);
+                }
+                else Breath = 2.4f;
+            }
             if (!Between) return;
             Breath -= dt;
             if (Breath > 0f) return;
             Between = false;
+            Won = false;
             Wave++;
-            if (Wave >= 4) { Wave = 0; Loop++; }
+            Loop = Wave / 4;
             BeginWave();
+        }
+
+        void Enter(FoeKind kind, int gate, float wait)
+        {
+            Vector2 from = Yard.Ring[gate];
+            int i = Add(kind, from);
+            if (i < 0) return;
+            Foe f = Foes[i];
+            Vector2 inward = from.sqrMagnitude > 1e-4f ? -from.normalized : Vector2.down;
+            f.Goal = Yard.Push(from + inward * 1.5f, f.Radius, out _, out _);
+            f.Goaling = true;
+            f.Enter = 0.6f;
+            f.Attacking = false;
+            f.Wait = Mathf.Max(f.Wait, wait);
+            if (Wave == 0) f.HealIn = 2.4f;
+            Foes[i] = f;
         }
 
         public void BeginWave()
         {
-            int w = Wave % 4;
             FoeN = 0;
-            int hinge = 0;
-            for (int i = 0; i < Len[w]; i++)
+            if (Wave < 4)
             {
-                FoeKind kind = Script[At[w] + i];
-                Vector2 p = kind == FoeKind.Hinge ? Plate[hinge++ % Plate.Length] : Gate[i % Gate.Length];
-                Add(kind, p);
+                Spawn[] plan = Wave == 0 ? First : Wave == 1 ? Mix : Wave == 2 ? Low : Hard;
+                for (int i = 0; i < plan.Length; i++) Enter(plan[i].Kind, plan[i].Gate, plan[i].Wait);
+            }
+            else
+            {
+                int count = Mathf.Min(Foes.Length, 4 + (Wave - 3));
+                for (int i = 0; i < count; i++)
+                {
+                    FoeKind kind = (FoeKind)((Wave + i) % 3);
+                    int gate = (Wave + i) % Yard.Ring.Length;
+                    Enter(kind, gate, i * 0.08f);
+                }
             }
             for (int i = 0; i < Spores.Length; i++) Spores[i].On = false;
             HookOn = false;
             ShotOn = false;
             JawWho = -1;
             Popping = false;
+            TossOn = false;
+            TossLatched = false;
             PackIn = 0f;
             FoeBrain.Assign(this);
         }
@@ -260,7 +389,24 @@ namespace Gutrot
             Hero.SafeLeft = 0.55f;
             Hero.Down = 0f;
             Hero.Hurt = 0f;
-            if (Waves) BeginWave();
+            Hero.Open = false;
+            Hero.Perfect = false;
+            Hero.Gullet = Gullet.Empty;
+            Hero.WhiffLeft = 0f;
+            Hero.OpenFor = 0f;
+            Hero.HeldPower = 0f;
+            TossOn = false;
+            MoodLeft = 0f;
+            MoodScale = 1f;
+            if (Waves)
+            {
+                Wave = 0;
+                Loop = 0;
+                Won = false;
+                Between = false;
+                Breath = 0f;
+                BeginWave();
+            }
         }
     }
 }

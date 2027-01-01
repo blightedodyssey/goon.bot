@@ -1,6 +1,7 @@
 using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
 
 namespace Gutrot
 {
@@ -21,6 +22,11 @@ namespace Gutrot
         string _shots;
         float _every = 2f, _shotClock, _nextShot = 1f;
         int _shot;
+        PixelText _help;
+        GUIStyle _gui;
+        bool _helpOn;
+        float _age;
+        const string HelpLine = "Hold right mouse or LT to swallow. Press again or heavy to spit. Left mouse attacks. Space rolls. E is the tool.";
 
         public static void Begin()
         {
@@ -55,6 +61,7 @@ namespace Gutrot
             _arms.Build();
             _petals = camGo.AddComponent<PetalBar>();
             _petals.Build();
+            HelpBuild();
             if (_pilotFor > 0f)
             {
                 QualitySettings.vSyncCount = 0;
@@ -63,8 +70,8 @@ namespace Gutrot
             }
             else
             {
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
+                UnityEngine.Cursor.lockState = CursorLockMode.None;
+                UnityEngine.Cursor.visible = true;
             }
             _shots = DungeonHands.Text("-shots");
             if (!string.IsNullOrEmpty(_shots))
@@ -82,6 +89,8 @@ namespace Gutrot
         void Update()
         {
             _real = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            _age += _real;
+            HelpTick();
             _msSum += _real * 1000f;
             _frames++;
             DungeonWant want = _bot != null ? _bot.Think(_ring, _real) : DungeonHands.Read(_eye.Cam, _ring.Hero.P, _ring.Hero.Feet);
@@ -120,8 +129,62 @@ namespace Gutrot
             Object.Destroy(t);
         }
 
+        void HelpBuild()
+        {
+            PanelSettings panel = Resources.Load<PanelSettings>("Panel");
+            if (panel == null) return;
+            var doc = gameObject.AddComponent<UIDocument>();
+            doc.panelSettings = Instantiate(panel);
+            VisualElement root = doc.rootVisualElement;
+            root.pickingMode = PickingMode.Ignore;
+            _help = new PixelText
+            {
+                PixelSize = 2.2f,
+                Color = Look.Butter,
+                Align = TextAnchor.UpperCenter,
+                Wraps = false,
+                pickingMode = PickingMode.Ignore
+            };
+            _help.style.position = Position.Absolute;
+            _help.style.top = 14;
+            _help.style.left = 0;
+            _help.style.right = 0;
+            _help.style.height = 40;
+            root.Add(_help);
+        }
+
+        void HelpTick()
+        {
+            if (_help == null) return;
+            if (_age <= 20f)
+            {
+                if (_helpOn) return;
+                _help.Text = HelpLine;
+                _helpOn = true;
+            }
+            else if (_helpOn)
+            {
+                _help.Text = "";
+                _helpOn = false;
+            }
+        }
+
+        void OnGUI()
+        {
+            if (_help != null || _age > 20f) return;
+            if (_gui == null)
+            {
+                _gui = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontSize = 16 };
+                _gui.normal.textColor = Look.Butter;
+            }
+            GUI.Label(new Rect(0f, 12f, Screen.width, 32f), HelpLine, _gui);
+        }
+
         void Feel()
         {
+            bool quiet = true;
+            for (int f = 0; f < _ring.FoeN; f++) if (_ring.Foes[f].Live) quiet = false;
+            bool bowed = false;
             for (int i = 0; i < _ring.NoteN; i++)
             {
                 Note n = _ring.Notes[i];
@@ -142,12 +205,43 @@ namespace Gutrot
                 }
                 else if (n.What == Note.Tell) TellSound(n.Who);
                 else if (n.What == Note.Fall) Sfx.Spit(0.4f);
-                else if (n.What == Note.Die) Sfx.Snarl();
+                else if (n.What == Note.Die)
+                {
+                    Sfx.Snarl();
+                    if (quiet && !bowed)
+                    {
+                        bowed = true;
+                        Fx.Puff(At(n), Ink(n.Who), 16, 0.14f, 3.6f);
+                        Fx.Puff(At(n), Look.Honey, 8, 0.1f, 2.4f);
+                        Vector2 dir = n.Dir.sqrMagnitude > 0.01f ? n.Dir : Vector2.up;
+                        _eye.Kick(dir, 0.2f);
+                    }
+                }
+                else if (n.What == Note.Swallow)
+                {
+                    if (n.Who < 0) Sfx.Open(0.55f);
+                    else Sfx.Gulp(0.62f, n.Push);
+                    Fx.Puff(At(n), Look.Honey, n.Who < 0 ? 4 : 9, 0.08f, n.Push >= 2f ? 2.4f : 1.5f);
+                    if (n.Push >= 2f) _eye.Kick(n.Dir, 0.12f);
+                }
+                else if (n.What == Note.Spit)
+                {
+                    Sfx.Spit(n.Who > 0 ? 0.85f : 0.55f);
+                    _eye.Kick(n.Dir, n.Who > 0 ? 0.16f : 0.08f);
+                    Fx.Puff(At(n), Look.Honey, 7, 0.08f, 2.2f);
+                }
                 else if (n.What == Note.Bounce) Sfx.Bump(0.35f, 4f);
                 else if (n.What == Note.Hook) Sfx.Tonk(0.4f);
                 else if (n.What == Note.Spore) { Sfx.Pop(0.25f); Fx.Puff(At(n), Look.Plum, 6, 0.07f, 1.8f); }
                 else if (n.What == Note.Heal) { Sfx.Bell(1); Fx.Puff(At(n), Look.Mint, 5, 0.06f, 1.2f); }
                 else if (n.What == Note.Roll) Sfx.Pop(0.18f);
+                else if (n.What == Note.Win)
+                {
+                    Sfx.Sting();
+                    Vector3 at = new Vector3(_ring.Hero.P.x, _ring.Hero.Feet + 0.9f, _ring.Hero.P.y);
+                    Fx.Puff(at, Look.Honey, 20, 0.12f, 3.2f);
+                    Fx.Puff(at, Color.white, 8, 0.08f, 2f);
+                }
             }
         }
 

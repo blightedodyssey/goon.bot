@@ -5,16 +5,21 @@ namespace Gutrot
     /// <summary>The rib's tendon, the jaw's torn shot, and the spores sitting where they settled.</summary>
     public sealed class WeaponView : MonoBehaviour
     {
-        PaintBill _line, _shot;
+        PaintBill _line, _shot, _toss;
         PaintBill[] _spore;
-        Texture2D _bone, _mint;
-        int _puffed = -1;
+        Texture2D _bone, _mint, _stone, _jaw;
+        Transform _arc;
+        int _puffed = -1, _arcSwing = -1, _tossKind = -1;
 
         public void Build()
         {
             _bone = Resources.Load<Texture2D>("Paint/oldrib_0");
             if (_bone == null) _bone = Resources.Load<Texture2D>("Paint/pebblet_0");
             _mint = Resources.Load<Texture2D>("Paint/puffcap_0");
+            _stone = Resources.Load<Texture2D>("Paint/pebblet_0");
+            if (_stone == null) _stone = _bone;
+            _jaw = Resources.Load<Texture2D>("Paint/ribcurl_0");
+            if (_jaw == null) _jaw = _bone;
             _line = PaintBill.Make(transform, _bone, 0.08f);
             _line.Show(false);
             _shot = PaintBill.Make(transform, _bone, 0.22f);
@@ -25,6 +30,31 @@ namespace Gutrot
                 _spore[i] = PaintBill.Make(transform, _mint, 0.16f);
                 _spore[i].Show(false);
             }
+            _toss = PaintBill.Make(transform, _stone != null ? _stone : _bone, 0.28f);
+            _toss.Show(false);
+            ArcMesh();
+        }
+
+        void ArcMesh()
+        {
+            Material mat = Look.TwoSided != null ? Look.TwoSided : Look.Solid;
+            if (mat == null) return;
+            var kit = new MeshKit();
+            Color ink = MeshKit.Tone(Look.Honey, 0.55f, 1.15f);
+            var n0 = new Vector3(-0.05f, 0.02f, 0.18f);
+            var n1 = new Vector3(0.05f, 0.02f, 0.18f);
+            var f0 = new Vector3(-0.14f, 0.02f, 1f);
+            var f1 = new Vector3(0.14f, 0.02f, 1f);
+            kit.Tri(n0, f0, n1, ink, ink, ink);
+            kit.Tri(n1, f0, f1, ink, ink, ink);
+            var go = new GameObject("Arc");
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = kit.Bake("SwingArc");
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = mat;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _arc = go.transform;
+            go.SetActive(false);
         }
 
         public void Sync(Ring ring)
@@ -63,6 +93,64 @@ namespace Gutrot
                 if (cam != null) _spore[i].Aim(cam, 1f, ring.Spores[i].Mine ? 1.3f : 1f, 1f, 0f, 0f);
             }
             if (cam != null && ring.ShotOn) _shot.Aim(cam, 1f, 1f, 1f, 0f, 0f);
+            SwingArc(ring);
+            Toss(ring, cam);
+        }
+
+        void SwingArc(Ring ring)
+        {
+            if (_arc == null) return;
+            Hero h = ring.Hero;
+            bool on = h.Phase == HeroPhase.Active && h.Move >= 0;
+            Swing s = default;
+            if (on)
+            {
+                s = WeaponBook.Get(h.SwingKind, h.Move);
+                on = s.Reach > 0f && s.Live > 0.001f;
+            }
+            _arc.gameObject.SetActive(on);
+            if (!on) return;
+            if (_arcSwing != h.SwingId)
+            {
+                _arcSwing = h.SwingId;
+                Sfx.Tick(0.22f);
+            }
+            float u = Mathf.Clamp01((h.At - h.Wind) / s.Live);
+            float yaw = Mathf.Lerp(-s.Arc * 0.5f, s.Arc * 0.5f, u);
+            Vector3 face = new Vector3(h.Face.x, 0f, h.Face.y);
+            if (face.sqrMagnitude < 1e-6f) face = Vector3.forward;
+            _arc.position = new Vector3(h.P.x, h.Feet + 0.35f, h.P.y);
+            _arc.rotation = Quaternion.LookRotation(face) * Quaternion.Euler(0f, yaw, 0f);
+            float thick = h.Move == WeaponBook.Heavy ? 1.45f : 1f;
+            _arc.localScale = new Vector3(thick, 1f, s.Reach);
+        }
+
+        void Toss(Ring ring, Camera cam)
+        {
+            if (_toss == null) return;
+            bool on = ring.TossOn && PictureFor(ring.TossKind) != null;
+            _toss.Show(on);
+            if (!on) return;
+            int kind = (int)ring.TossKind;
+            if (kind != _tossKind)
+            {
+                _tossKind = kind;
+                Texture2D tex = PictureFor(ring.TossKind);
+                _toss.Picture(tex, tex, ring.TossKind == Gullet.Spore ? 0.62f : 0.28f);
+            }
+            Vector2 p = ring.TossP;
+            _toss.transform.position = new Vector3(p.x, Yard.Height(p.x, p.y) + 0.22f, p.y);
+            if (cam == null) return;
+            float s = ring.TossKind == Gullet.Spore ? 1.7f : ring.TossKind == Gullet.Stone ? 1.45f : 1f;
+            _toss.Aim(cam, 1f, s, s, 0f, 0f);
+        }
+
+        Texture2D PictureFor(Gullet kind)
+        {
+            if (kind == Gullet.Spore) return _mint;
+            if (kind == Gullet.Stone) return _stone;
+            if (kind == Gullet.Jaw) return _jaw;
+            return _bone;
         }
     }
 }

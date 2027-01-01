@@ -52,7 +52,7 @@ namespace Gutrot
             if (_slot == null) return;
             for (int i = 0; i < Slots; i++)
             {
-                if (_slot[i].Flash > 0f) _slot[i].Flash -= real;
+                if (_slot[i].Flash > 0f) _slot[i].Flash -= scaled;
                 bool live = ring != null && i < ring.FoeN && ring.Foes[i].Live;
                 if (!live)
                 {
@@ -97,32 +97,66 @@ namespace Gutrot
             {
                 Foe f = _ring.Foes[i];
                 if (!f.Live || !_slot[i].Made) continue;
+                var body = _slot[i].Body;
+                Vector3 pos = body.transform.position;
+                float told = f.Mode == FoeMode.Tell && f.TellDur > 0.01f ? 1f - Mathf.Clamp01(f.ModeT / f.TellDur) : 0f;
+                if (told > 0.68f)
+                    pos += new Vector3(f.Face.x, 0f, f.Face.y) * ((told - 0.68f) / 0.32f * 0.46f);
+                body.transform.position = pos;
                 float sx = 1f, sy = 1f, pitch = 0f, lean = 0f;
                 if (f.Kind == FoeKind.Hinge && (f.Mode == FoeMode.Fold || f.Mode == FoeMode.Tell))
                 {
-                    float open = f.Mode == FoeMode.Tell && f.TellDur > 0f ? 1f - Mathf.Clamp01(f.ModeT / f.TellDur) : 0f;
-                    pitch = Mathf.Lerp(78f, 18f, open);
-                    sy = Mathf.Lerp(0.28f, 1f, open);
+                    pitch = Mathf.Lerp(78f, 10f, told);
+                    sy = Mathf.Lerp(0.26f, 1.18f, told);
+                    sx = Mathf.Lerp(1.25f, 0.86f, told);
+                    if (told > 0.62f)
+                    {
+                        float bite = (told - 0.62f) / 0.38f;
+                        sy = Mathf.Lerp(sy, 0.62f, bite);
+                        sx = Mathf.Lerp(sx, 1.4f, bite);
+                    }
+                }
+                else if (f.Kind == FoeKind.Roller && f.Mode == FoeMode.Tell)
+                {
+                    sy = Mathf.Lerp(0.62f, 1.28f, told);
+                    sx = Mathf.Lerp(1.34f, 0.78f, told);
+                    pitch = Mathf.Lerp(16f, -8f, told);
                 }
                 else if (f.Mode == FoeMode.Tell)
                 {
-                    float swell = 1f + Mathf.Sin(_time * 22f) * 0.08f;
-                    sx = swell; sy = 1f / swell * 1.08f;
+                    float wind = told < 0.72f ? told / 0.72f : 1f;
+                    sy = 1.16f + wind * 0.16f;
+                    sx = 0.84f;
+                    pitch = -20f * wind;
+                    if (told > 0.72f)
+                    {
+                        float lunge = (told - 0.72f) / 0.28f;
+                        sy = Mathf.Lerp(1.28f, 0.74f, lunge);
+                        sx = Mathf.Lerp(0.84f, 1.32f, lunge);
+                        pitch = Mathf.Lerp(-20f, 18f, lunge);
+                    }
                 }
                 else if (f.Mode == FoeMode.Roll)
                 {
                     float spin = Mathf.Sin(_time * 28f);
                     sx = 1.15f; sy = 0.86f; lean = spin * 14f;
                 }
-                else if (f.Mode == FoeMode.Stagger) { sx = 1.12f; sy = 0.82f; lean = 8f; }
+                else if (f.Mode == FoeMode.Stagger) { sx = 1.18f; sy = 0.74f; lean = 8f; }
                 else
                 {
                     float b = 1f + Mathf.Sin(_time * 3f + i) * 0.02f;
                     sy = b; sx = 1f / b;
                 }
                 if (f.Open) sy *= 1.08f;
+                if (f.Squash > 0.01f)
+                {
+                    sx *= 1f + 0.55f * f.Squash;
+                    sy *= 1f - 0.42f * f.Squash;
+                    lean += 14f * f.Squash;
+                }
+                if (f.Pinned) { sx *= 1.28f; sy *= 0.66f; pitch += 22f; }
+                if (f.Slow < 0.85f) sy *= 0.92f;
                 float lost = f.Max > 0 ? 1f - Mathf.Clamp01(f.Parts / (float)f.Max) : 0f;
-                var body = _slot[i].Body;
                 body.Turn(f.Open ? 0.75f : lost * 0.7f);
                 body.Flash(_slot[i].Flash > 0f, _white);
                 body.Aim(cam, 1f, sx, sy, pitch, lean);
