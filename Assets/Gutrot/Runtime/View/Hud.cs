@@ -7,7 +7,8 @@ namespace Gutrot
     public sealed class Hud : MonoBehaviour
     {
         public PanelSettings Panel { get; private set; }
-        Label _hint, _big, _small, _corner, _list;
+        Label _hint, _big, _small, _corner, _list, _goal;
+        string _goalName;
         VisualElement _cover;
         VisualElement _bar, _fill, _shade;
         string _hintText = "";
@@ -58,10 +59,13 @@ namespace Gutrot
             _fill.style.backgroundColor = Look.Skin;
             Round(_fill, 5);
             _bar.Add(_fill);
-            Label goal = Text(_bar, 16, Look.Bone);
-            goal.text = "big enough for " + goalName;
-            Place(goal, 0, 0, 14, StyleKeyword.Auto);
+            _goal = Text(_bar, 16, Look.Bone);
+            _goalName = "big enough for " + goalName;
+            Place(_goal, 0, 0, 14, StyleKeyword.Auto);
         }
+
+        /// <summary>What the bar counts. Null is how big you are.</summary>
+        public void Bar(string name) { name ??= _goalName; if (_goal.text != name) _goal.text = name; }
 
         static UnityEngine.TextCore.Text.FontAsset _letters;
 

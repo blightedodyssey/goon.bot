@@ -103,6 +103,7 @@ namespace Gutrot
 
         public void Dived(Dive dive, Orb orb)
         {
+            if (dive.Run.Plan.Heart.Boss) { _atTooth = _clock; Debug.Log($"PILOT: boss {dive.Run.Plan.Heart.Kind}, won {dive.Won}, hits {dive.Run.Hits}, petals {dive.Run.Petals}, {_clock:0} s"); return; }
             _dives++;
             _peekSince = 0f;
             Debug.Log($"PILOT: dive {_dives}, won {dive.Won}, holds {string.Join(" + ", System.Linq.Enumerable.Select(orb.Powers.Held, p => p.Tier + " " + p.Name))}, rooms {dive.Run.Plan.Rooms.Length}, hits {dive.Run.Hits}, petals {dive.Run.Petals}, {_clock:0} s");

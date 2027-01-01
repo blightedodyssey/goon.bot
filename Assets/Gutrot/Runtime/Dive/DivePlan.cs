@@ -18,10 +18,10 @@ namespace Gutrot
         public Hex Cell;
         public FoodKind Kind;
         public Vector3 Centre;
-        public bool IsStart, IsHeart;
+        public bool IsStart, IsHeart, Boss;
         public Doorway[] Doors;
         /// <summary>The guardian lives in the heart, whatever meal the heart was made of.</summary>
-        public FoodKind Behaves => IsHeart ? FoodKind.OldTooth : Kind;
+        public FoodKind Behaves => IsHeart && !Boss ? FoodKind.OldTooth : Kind;
     }
 
     /// <summary>The belly at walking size: the rooms and doorways of a BellyMap, copied at the moment of the dive.</summary>
@@ -43,8 +43,8 @@ namespace Gutrot
         public readonly DiveRoom Start, Heart;
         public readonly Vector3 StartPoint, Goal;
 
-        /// <summary>Harder adds to every room's level, so later dives stay dangerous.</summary>
-        public DivePlan(BellyMap map, int seed, int harder = 0)
+        /// <summary>A boss is the room of an old one you swallowed whole: it is the heart, and it is awake. Harder adds to every room's level, so later dives stay dangerous.</summary>
+        public DivePlan(BellyMap map, int seed, int harder = 0, Room boss = null)
         {
             if (map.Rooms.Count == 0) throw new ArgumentException("An empty belly has nowhere to land.");
             var rng = new System.Random(seed);
@@ -102,6 +102,7 @@ namespace Gutrot
                 total += weight;
                 if (rng.NextDouble() * total < weight) Heart = r;
             }
+            if (boss != null) { Heart = _at[boss.Cell]; Heart.Boss = true; }
             Heart.IsHeart = true;
             Goal = Heart.Centre;
             // A one-room belly has the guardian in the middle, so land beside it.

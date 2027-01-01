@@ -26,6 +26,8 @@ namespace Gutrot
         Beads _beads;
         /// <summary>The thing that was too big is inside you now.</summary>
         public bool AteTooth { get; private set; }
+        /// <summary>Where the old one landed in you.</summary>
+        public Room GoalRoom { get; private set; }
         public System.Action<float> AteGrub;
         /// <summary>How strong your light is, 0 to 1 and a little more.</summary>
         public float Lamp = 1f;
@@ -367,7 +369,7 @@ namespace Gutrot
                 _skin.Regrow(Look.Of(m.Food.Kind));
                 Swallowed++;
                 if (m.Hunt != null) AteHunters++;
-                if (m.IsGoal) AteTooth = true;
+                if (m.IsGoal) { AteTooth = true; GoalRoom = room; }
                 if (m.Food.Kind == FoodKind.Glowgrub && !m.Again) AteGrub?.Invoke(m.Size);
             }
         }

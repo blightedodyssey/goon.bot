@@ -103,6 +103,8 @@ namespace Gutrot
             RoomEffect effect = here.Tick(dt * _powers.Slow, Input(Room, true));
             // Neighbours keep their beat, so a room can be read from its doorway.
             foreach (Doorway d in Room.Doors) _rules[d.To].Tick(dt * _powers.Slow, Input(Plan.Rooms[d.To], false));
+            Petals = Mathf.Min(MaxPetals, Petals + here.Gift);
+            here.Gift = 0;
             Dark = effect.Dark;
             if (effect.Hit && Safe <= 0f && Shields > 0)
             {

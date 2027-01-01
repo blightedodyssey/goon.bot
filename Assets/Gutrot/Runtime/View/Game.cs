@@ -32,6 +32,8 @@ namespace Gutrot
         int _dives, _won, _fedAt;
         const float SafeLook = 3f;
         float _looked;
+        bool _tamed;
+        int _thrown;
         float _told;
         Power _gained;
         float _freeze, _finale = -1f, _moved;
@@ -124,9 +126,14 @@ namespace Gutrot
             if (_orb.HasBurst && _dive == null && !_paused) { Bursting(real); return; }
 
             bool finale = _finale >= 0f;
-            if (finale) _finale += _paused ? 0f : real;
+            if (finale) _finale += _paused || _dive != null ? 0f : real;
             else if (_orb.AteTooth) { _finale = 0f; Sfx.Sting(); }
-            if (finale && (_finale < 6f || !Last)) { want = new Intent { Look = want.Look, Peek = _finale > 0.5f }; }
+            if (finale && _dive == null && !_tamed && Wakes && _finale > 4.6f)
+            {
+                _dive = Dive.Begin(_cam, _orb, _orb.Belly, _eye.Yaw, _seed * 31 + ++_dives, _won / 2 + _life.Evening, _orb.GoalRoom);
+                Sfx.Snarl();
+            }
+            if (finale && _dive == null && (_finale < 6f || !Last)) { want = new Intent { Look = want.Look, Peek = _finale > 0.5f }; }
             if (_finale > 11f && !Last) { Onward(); return; }
 
             if (_finish != null && _finish.Still) want = new Intent { Look = want.Look };
@@ -174,6 +181,7 @@ namespace Gutrot
         {
             _dive.Tick(real, dt, want);
             if (!_dive.Done) return;
+            if (_finale >= 0f) { Boss(); return; }
             _orb.Spare(2.5f);
             _fedAt = _orb.Fresh;
             if (_dive.Won)
@@ -189,6 +197,28 @@ namespace Gutrot
             }
             else if (_dive.Run.Petals == 0) _orb.Bruise();
             _pilot?.Dived(_dive, _orb);
+            Destroy(_dive.gameObject);
+            _dive = null;
+        }
+
+        /// <summary>Since slice 9 an old one is not beaten when it is swallowed.</summary>
+        bool Wakes => _slice > 8 && !_evening.Kin && _orb.GoalRoom != null;
+
+        /// <summary>It threw you out once: go back in. Twice, and you burst.</summary>
+        void Boss()
+        {
+            _pilot?.Dived(_dive, _orb);
+            if (_dive.Won)
+            {
+                _tamed = true;
+                _finale = 2f;
+                _won++;
+                _gained = _orb.Digest(new Power(_evening.Kind, _dive.Run.Petals > 4 ? Tier.Hallowed : Tier.Rotten));
+                _told = 4.5f;
+                Sfx.Sting();
+            }
+            else if (++_thrown > 1) _orb.Burst();
+            else _finale = 1.5f;
             Destroy(_dive.gameObject);
             _dive = null;
         }
@@ -221,6 +251,7 @@ namespace Gutrot
             else if (_finish != null && _finish.Done) { hint = _finish.Hint; big = _finish.Big; small = _finish.Small; }
             else if (_told > 0f) { _told -= real; Hail(out big, out small); }
             else if (_finale > 7f && !Last) { big = Evening.All[_life.Evening + 1].Name; small = _finale > 8f ? Evening.All[_life.Evening + 1].Line : ""; }
+            else if (Wakes && !_tamed && _finale > (_thrown > 0 ? 1.6f : 3.2f)) { big = _thrown > 0 ? "Once more." : "It is awake in there."; small = _thrown > 0 ? "lose again and you burst" : ""; }
             else if (_finale > 2f && _finale < 6f) { big = "It fits."; small = $"{_orb.Map.Rooms.Count} rooms now live in you"; }
             else if (_finale >= 6f && Last) hint = Hands.Pad ? "SELECT: start again in a new world" : "R: start again in a new world";
             else if (_finish != null && _finish.Hint != "" && !_sky.Urgent) hint = _finish.Hint;
@@ -234,6 +265,10 @@ namespace Gutrot
             else if (_slice > 1 && _dives == 0 && _orb.Map.Rooms.Count > 11) hint = "there is a way down into yourself";
             else if (_orb.Spat == 0 && _orb.Swallowed > 8 || _orb.PodsOpened == 0 && NearPod()) hint = (Hands.Pad ? "LEFT TRIGGER" : "RIGHT MOUSE") + " to spit your last meal  ·  sealed pods burst";
             else if (bigEnough) hint = _evening.Tough > 0 ? $"{_evening.Goal} fits now  ·  but it will fight" : $"{_evening.Goal} fits now";
+
+            BossRule boss = _dive != null ? _dive.Boss : null;
+            _hud.Bar(boss != null ? _evening.Goal : null);
+            if (boss != null && !boss.Solved) { _hud.Tick(real, hint, boss.Left * 0.999f, big, small, _paused); return; }
 
             float from = Growth.StartRadius, to = _evening.GoalSize / Growth.Fits / _orb.Powers.Jaw;
             _hud.Tick(real, hint, _dive != null || _prelude != null || _finish != null && _finish.Done ? -1f : (_orb.Radius - from) / (to - from), big, small, _paused);

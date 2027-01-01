@@ -1,9 +1,8 @@
 # Bottleneck board
 
-**The one thing limiting us now:** only bots have played the whole game. Nobody knows yet
-if it is fun, fair, or an hour long.
-**So the next effort goes to:** live tests by people. The worry to check first is length: a bot that never dies
-needs about 11 minutes after the opening.
+**The one thing limiting us now:** length. A bot that never dies finished slice 8 in about 11 minutes
+after the opening. The aim is an hour of real content for a person.
+**So the next effort goes to:** more things worth doing in each evening. Slice 9 adds four boss fights.
 
 | Ready to test | Sheet | Run |
 |---|---|---|
@@ -15,10 +14,11 @@ needs about 11 minutes after the opening.
 | Slice 5: the one who raised you | [PLAYTEST5.md](PLAYTEST5.md) | `tools/play.sh slice-5 -seed 7` |
 | Slice 6: the long dark | [PLAYTEST6.md](PLAYTEST6.md) | `tools/play.sh slice-6 -seed 3 -prelude 0` |
 | Slice 7: the ending | [PLAYTEST7.md](PLAYTEST7.md) | `tools/play.sh slice-7 -seed 75 -prelude 0 -evening 5` |
+| Slice 9: it wakes up inside | [PLAYTEST9.md](PLAYTEST9.md) | `tools/play.sh slice-9 -prelude 0 -size 2.3 -evening 1` |
 
 | Next | Waiting behind it |
 |---|---|
-| Live tests, then length and difficulty | Menus, saving, music, polish |
+| Saving, then new creatures and rooms | Menus, music, polish |
 
 **Not now:** menus, saving, settings, music, final art, Windows packaging, trailer.
 

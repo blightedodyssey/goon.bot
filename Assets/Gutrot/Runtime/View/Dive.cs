@@ -20,20 +20,22 @@ namespace Gutrot
         int _hits;
         float _hurtAt;
         DiveRun _run;
+        int _phase = -1;
+        float _knows;
 
         public bool Done => _stage == Stage.Done;
         public bool Won => _won;
         public DiveRun Run => _run;
 
         /// <summary>Call from Game while nothing else moves the camera. Needs at least one room in the belly.</summary>
-        public static Dive Begin(Camera cam, Orb orb, BellyView belly, float yaw, int seed, int harder)
+        public static Dive Begin(Camera cam, Orb orb, BellyView belly, float yaw, int seed, int harder, Room boss = null)
         {
             var d = new GameObject("Dive").AddComponent<Dive>();
             d._cam = cam;
             d._orb = orb;
             d._fall = new DiveFall(cam, orb, belly, yaw);
             d._world = new GameObject("Dive world").AddComponent<DiveWorld>();
-            d._world.Build(orb.Map, orb.Powers, seed, harder, d._fall.Yaw);
+            d._world.Build(orb.Map, orb.Powers, seed, harder, d._fall.Yaw, boss);
             d._run = d._world.Run;
             d._eye = new DiveEye(cam, d._world.Run.Plan, DiveWorld.Origin, d._world.Run.Plan.StartPoint, d._fall.Yaw);
             Sfx.Open(orb.Radius * 2f);
@@ -75,6 +77,11 @@ namespace Gutrot
 
                 case Stage.Inside:
                     _played += dt;
+                    if (Boss != null)
+                    {
+                        if (_phase != Boss.Phase) { if (_phase >= 0) { Sfx.Snarl(); Game.Shake(0.6f); } _phase = Boss.Phase; _knows = 0f; }
+                        _knows += dt;
+                    }
                     _eye.Turn(want.Look);
                     _world.Tick(dt, want, _eye.Yaw);
                     _eye.Tick(real, _world.Run);
@@ -118,6 +125,9 @@ namespace Gutrot
 
         void Go(Stage next) { _stage = next; _clock = 0f; }
 
+        /// <summary>The old one you are fighting, or null.</summary>
+        public BossRule Boss => _stage == Stage.Inside && _run.Room.IsHeart ? _run.RuleOf(_run.Room) as BossRule : null;
+
         /// <summary>As few words as the meadow uses.</summary>
         public string Hint
         {
@@ -131,9 +141,10 @@ namespace Gutrot
                 if (run.Hits != _hits) { _hits = run.Hits; _hurtAt = _played; }
                 if (_hits > 0 && _played - _hurtAt < 1.6f) return run.Petals == 1 ? "one petal left" : $"{run.Petals} petals left";
                 if (run.Room.IsHeart && run.RuleOf(run.Room).Solved) return "swallow the heart";
+                if (Boss != null) return _phase == Boss.Phase && _knows > 9f ? "" : Boss.Says;
                 if (run.Held.Count > 0 && !_spat && _played > 6f) return (Hands.Pad ? "LEFT TRIGGER" : "RIGHT MOUSE") + " to spit it back";
-                if (_played < 6f) return "follow the lit vein to the heart";
-                return _played > 25f && _played < 32f ? (Hands.Pad ? "hold LEFT BUMPER" : "hold TAB") + " to climb back out" : "";
+                if (_played < 6f) return run.Plan.Heart.Boss ? "it is awake in here  ·  follow the lit vein" : "follow the lit vein to the heart";
+                return _played > 25f && _played < 32f && !run.Plan.Heart.Boss ? (Hands.Pad ? "hold LEFT BUMPER" : "hold TAB") + " to climb back out" : "";
             }
         }
 

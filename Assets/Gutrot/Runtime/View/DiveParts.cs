@@ -15,7 +15,7 @@ namespace Gutrot
             public Mesh Cold, Hot;
             public float Show, Reach, Age, Jolt;
             public OldToothRule.Mood Mood;
-            public int Seen;
+            public int Seen, Hits;
         }
 
         const float Hover = 0.85f;
@@ -75,9 +75,9 @@ namespace Gutrot
             var v = new View { Part = p, Cold = DiveShapes.Part(p.Kind), Hot = DiveShapes.Hot(p.Kind), Show = p.Reach, Reach = p.Reach };
             v.At = Make(p.Kind.ToString(), _parent, v.Cold, Look.Solid, p.Kind != PartKind.Pool);
             v.Body = v.At.GetComponent<MeshFilter>();
-            Mesh mark = p.Kind == PartKind.Jaw ? DiveShapes.Disc() : p.Kind == PartKind.Stone ? DiveShapes.Wedge() : p.Kind == PartKind.Tooth ? DiveShapes.Lane() : null;
+            Mesh mark = p.Kind == PartKind.Jaw ? DiveShapes.Disc() : p.Kind == PartKind.Stone ? DiveShapes.Wedge() : p.Kind == PartKind.Tooth || p.Kind == PartKind.Fang || p.Kind == PartKind.Arm ? DiveShapes.Lane() : p.Kind == PartKind.Drop ? DiveShapes.Part(PartKind.Wave) : null;
             if (mark != null) v.Mark = Make("Mark", _parent, mark, Look.Inside, false);
-            if (p.Edible || p.Kind == PartKind.Jaw) v.Halo = Make("Halo", _parent, DiveShapes.Ring(!p.Edible), Look.Inside, false);
+            if (p.Edible || p.Kind == PartKind.Jaw || p.Kind == PartKind.Fang || p.Kind == PartKind.Lamp) v.Halo = Make("Halo", _parent, DiveShapes.Ring(p.Kind == PartKind.Jaw), Look.Inside, false);
             return v;
         }
 
@@ -145,12 +145,15 @@ namespace Gutrot
                     turn = Quaternion.Euler(0f, time * 70f, 0f);
                     size *= 1.25f;
                     break;
+                case PartKind.Fang: case PartKind.Drop: case PartKind.Wave: case PartKind.Bead: case PartKind.Maw: case PartKind.Arm: case PartKind.Lamp: case PartKind.Ember:
+                    Old(v, p, room, rule as BossRule, warn, here && visible, ref at, ref turn, ref size, ref hot);
+                    break;
                 case PartKind.Tooth:
                     Tooth(v, p, room, (OldToothRule)rule, warn, here, ref at, ref turn, ref size);
                     break;
             }
-            if (v.Halo != null && p.Kind != PartKind.Jaw)
-                Place(v.Halo, visible && here, floor + Vector3.up * 0.13f, Quaternion.identity, Vector3.one * (p.Size + 0.35f + Mathf.Sin(time * 4f) * 0.05f));
+            if (v.Halo != null && p.Kind != PartKind.Jaw && p.Kind != PartKind.Lamp)
+                Place(v.Halo, visible && here && p.Edible, floor + Vector3.up * 0.13f, Quaternion.identity, Vector3.one * (p.Size + 0.35f + Mathf.Sin(time * 4f) * 0.05f));
             Place(v.At, visible, at, turn, size * awake);
             Mesh want = hot ? v.Hot : v.Cold;
             if (v.Body.sharedMesh != want) v.Body.sharedMesh = want;
@@ -208,6 +211,89 @@ namespace Gutrot
             Sfx.Tonk(2.4f);
             Game.Shake(0.4f);
             Fx.Puff(World(at + p.Facing * p.Size), Look.Bone, 12, 0.25f, 5f);
+        }
+
+        /// <summary>An old one and everything it throws.</summary>
+        void Old(View v, DivePart p, DiveRoom room, BossRule boss, float warn, bool shown, ref Vector3 at, ref Quaternion turn, ref Vector3 size, ref bool hot)
+        {
+            Vector3 floor = room.Centre + p.At;
+            float time = Time.time, beat = Mathf.Sin(time * 2.2f);
+            size *= 1f + v.Jolt * 0.3f;
+            bool struck = p.Kind == PartKind.Fang ? p.Reach > v.Reach : p.Mood > v.Hits;
+            switch (p.Kind)
+            {
+                case PartKind.Fang:
+                    bool stuck = p.Mood == 2;
+                    at = floor + Vector3.up * (p.Size * 1.25f);
+                    turn *= Quaternion.Euler(warn > 0f ? warn * (warn >= 1f ? 38f : -22f) : stuck ? 30f : 0f, 0f, (stuck ? Mathf.Sin(time * 22f) * 5f : warn * Mathf.Sin(time * 60f) * 3f) + p.Reach * 12f);
+                    float lane = 0f;
+                    if (warn > 0f) for (lane = 1f; lane < 14f && DivePlan.Outward(p.At + p.Facing * lane, out _) < DivePlan.Wall; ) lane += 0.25f;
+                    Place(v.Mark, shown && warn > 0f, floor + Vector3.up * 0.1f, Quaternion.LookRotation(p.Facing), new Vector3(p.Size + DiveRun.Radius, 1f, lane));
+                    hot = warn > 0f;
+                    if (shown && stuck && (int)v.Mood != 2) { Sfx.Tonk(p.Size * 1.6f); Game.Shake(0.25f * p.Size); Fx.Puff(World(at + p.Facing * p.Size), Look.Bone, 8, 0.2f, 5f); }
+                    v.Mood = (OldToothRule.Mood)p.Mood;
+                    break;
+                case PartKind.Drop:
+                    size = new Vector3(1f + warn * 0.22f, 1f - warn * 0.3f + beat * 0.03f, 1f + warn * 0.22f) * (p.Size * (1f + v.Jolt * 0.3f));
+                    at = floor + Vector3.up * (size.y * 0.95f);
+                    // It leans towards the gap before it lets go.
+                    turn = Quaternion.LookRotation(p.Facing) * Quaternion.Euler(warn * 24f, 0f, 0f);
+                    Place(v.Mark, shown && warn > 0f, floor + Vector3.up * 0.12f, Quaternion.LookRotation(p.Facing), new Vector3(1f, 0.6f, 1f) * (p.Size * (0.9f + warn * 0.35f)));
+                    hot = false;
+                    if (shown && v.Age > 0.2f && warn <= 0f && v.Show > 0.5f) { Sfx.Open(3f); Game.Shake(0.12f); }
+                    v.Show = warn;
+                    break;
+                case PartKind.Wave:
+                    at = floor + Vector3.up * 0.12f;
+                    size = new Vector3(p.Size, 1f + Mathf.Sin(time * 9f) * 0.15f, p.Size);
+                    hot = false;
+                    break;
+                case PartKind.Maw:
+                    float open = Mathf.Max(warn * 0.5f, p.Reach);
+                    size = new Vector3(1f + open * 0.35f, 1f - open * 0.15f + beat * 0.03f, 1f + open * 0.35f) * (p.Size * (1f + v.Jolt * 0.3f));
+                    at = floor + Vector3.up * size.y;
+                    turn = Quaternion.Euler(0f, time * (p.Reach > 0f ? 260f : 30f), 0f);
+                    hot = p.Reach > 0f || warn > 0f && Mathf.Repeat(time * 8f, 1f) < 0.5f;
+                    if (shown && p.Reach > 0f)
+                    {
+                        if (v.Reach < 1f) Sfx.Open(5f);
+                        float a = Random.Range(0f, 6.28f);
+                        Vector3 from = new Vector3(Mathf.Cos(a), 0.1f, Mathf.Sin(a)) * Random.Range(3f, 6f);
+                        Fx.Stream(World(floor + from), -from * 1.6f + Vector3.up, Look.Butter, 0.09f);
+                    }
+                    break;
+                case PartKind.Arm:
+                    at = floor + Vector3.up * 0.1f;
+                    size = new Vector3(1f, 1f, Mathf.Max(0.12f, v.Show));
+                    hot = false;
+                    Place(v.Mark, shown && warn > 0f, floor + Vector3.up * 0.1f, Quaternion.LookRotation(p.Facing), new Vector3(p.Size + DiveRun.Radius, 1f, DivePlan.Wall));
+                    if (shown && p.Reach > v.Reach) Sfx.Chomp(1.4f);
+                    break;
+                case PartKind.Lamp:
+                    float reach = boss != null && boss is OldLampRule l ? l.Light : 0f;
+                    size *= p.Reach > 0f ? 0.9f : 1.25f + beat * 0.04f + warn * 0.15f;
+                    at = floor + Vector3.up * (size.y + 0.5f + beat * 0.15f);
+                    hot = warn > 0.3f;
+                    v.Show = Mathf.Lerp(v.Show, reach, 0.12f);
+                    Place(v.Halo, shown && v.Show > 0.3f, floor + Vector3.up * 0.12f, Quaternion.identity, new Vector3(v.Show, 1f, v.Show));
+                    break;
+                case PartKind.Ember:
+                    at.y += Mathf.Sin(time * 5f + v.Age) * 0.12f;
+                    turn = Quaternion.Euler(time * 90f, time * 120f, 0f);
+                    hot = warn > 0.5f;
+                    break;
+                case PartKind.Bead:
+                    at.y = 0.55f + Mathf.Abs(Mathf.Sin(v.Age * 5f)) * Mathf.Exp(-v.Age * 1.5f) * 1.5f;
+                    hot = false;
+                    break;
+            }
+            v.Hits = p.Mood;
+            if (!struck || !shown) return;
+            v.Jolt = 1f;
+            Game.Freeze(0.08f);
+            Game.Shake(0.45f);
+            Sfx.Tonk(1.2f);
+            Fx.Puff(World(at), Look.Of(room.Kind), 18, 0.3f, 7f);
         }
 
         Vector3 World(Vector3 p) => _parent.TransformPoint(p);

@@ -30,11 +30,11 @@ namespace Gutrot
         public bool Leave { get; private set; }
         public Vector3 Body => _body.World;
 
-        public void Build(BellyMap map, PowerSet powers, int seed, int harder, float cameraYaw)
+        public void Build(BellyMap map, PowerSet powers, int seed, int harder, float cameraYaw, Room boss = null)
         {
             transform.position = Origin;
             _map = map;
-            var plan = new DivePlan(map, seed, harder);
+            var plan = new DivePlan(map, seed, harder, boss);
             Run = new DiveRun(plan, powers);
             _towards = DiveSteer.Towards(plan, plan.Heart);
             _parts = new DiveParts(transform);
@@ -141,6 +141,8 @@ namespace Gutrot
             else if (_letGo) _climb += dt;
             // With the last petal gone there is nothing to hold on with, and the belly throws you back up.
             if (Run.Petals == 0 && !Won) _lost += dt;
+            // Something big is awake and in the way.
+            if (Run.Plan.Heart.Boss) _climb = Mathf.Min(_climb, 0.3f);
             Leave |= _climb > Climb || _lost > 0.8f;
             Show(dt, e, _climb * _climb * 2f);
         }
@@ -192,7 +194,7 @@ namespace Gutrot
                 {
                     Vector3 at = Origin + Run.Room.Centre + p.At + Vector3.up * 1.3f;
                     float d = (at - Body).sqrMagnitude;
-                    if (p.Gone || d >= close) continue;
+                    if (p.Gone || d >= close || p.Kind != PartKind.Grub && p.Kind != PartKind.Lamp) continue;
                     close = d;
                     grub = at;
                 }

@@ -30,7 +30,7 @@ namespace Gutrot
             Vector3 move = DiveSteer.Turn(-(cameraYaw + i.Look.x), c.Move.x, c.Move.z);
             i.Move = new Vector2(move.x, move.z);
             // Lost for a whole minute and a half: climb out, so the test still ends outside.
-            i.Peek = _now > 90f;
+            i.Peek = _now > 90f && !_run.Plan.Heart.Boss;
             return i;
         }
 
@@ -46,6 +46,8 @@ namespace Gutrot
             if (exit >= 0) c.Move = ToExit(me, exit);
             switch (rule)
             {
+                case BossRule b when !b.Solved: BossBrain.Think(b, _run, me, ref c); break;
+                case BossRule _: c.Move = Vector3.ClampMagnitude(-me, 1f); c.Swallow = _now % 1.5f < 1f; break;
                 case PuffcapRule _: Puffs(ref c, rule, me); break;
                 case PebbletRule _: Stones(ref c, rule, me, exit); break;
                 case DewbeadRule _: Pool(ref c, rule, me); break;

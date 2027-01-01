@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Gutrot
 {
-    public enum PartKind { Cap, Puff, Stone, Pool, Twin, Jaw, Vine, Bud, Grub, Tooth, Chip }
+    public enum PartKind { Cap, Puff, Stone, Pool, Twin, Jaw, Vine, Bud, Grub, Tooth, Chip, Fang, Drop, Wave, Bead, Maw, Arm, Lamp, Ember }
 
     /// <summary>One moving thing in a room. Positions are relative to the room's centre, in world units.</summary>
     public sealed class DivePart
@@ -16,6 +16,8 @@ namespace Gutrot
         /// <summary>Rises from 0 to 1 just before the part can hurt. Always show it.</summary>
         public float Warn;
         public bool Edible, Gone;
+        /// <summary>For the old ones: 2 is a tooth stuck in the wall, and for the others it counts the hits.</summary>
+        public int Mood;
     }
 
     public struct DiveInput
@@ -62,6 +64,7 @@ namespace Gutrot
 
         public static RoomRule For(DiveRoom room)
         {
+            if (room.IsHeart && room.Boss) return BossRule.For(room);
             switch (room.Behaves)
             {
                 case FoodKind.Puffcap: return new PuffcapRule(room);
@@ -76,6 +79,8 @@ namespace Gutrot
 
         /// <summary>True once the room is beaten for good. Rooms that are only crossed never are.</summary>
         public virtual bool Solved => false;
+        /// <summary>Petals this room gives you, until DiveRun hands them over.</summary>
+        public int Gift;
         public virtual void Enter(Vector3 at) { }
         /// <summary>Something spat landed here. True if the room took it.</summary>
         public virtual bool Strike(Vector3 at, float radius) => false;

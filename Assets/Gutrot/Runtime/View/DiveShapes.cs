@@ -142,7 +142,41 @@ namespace Gutrot
                 case PartKind.Cap: return Food(FoodKind.Puffcap);
                 case PartKind.Bud: return Food(FoodKind.Thornbud);
                 case PartKind.Grub: return Food(FoodKind.Glowgrub);
-                case PartKind.Tooth: return Food(FoodKind.OldTooth);
+                case PartKind.Tooth:
+                case PartKind.Fang: return Food(FoodKind.OldTooth);
+                case PartKind.Drop:
+                case PartKind.Bead: return Food(FoodKind.Dewbead);
+                case PartKind.Maw: return Food(FoodKind.Ribcurl);
+                case PartKind.Lamp: return Food(FoodKind.Glowgrub);
+                case PartKind.Ember: return Once("DiveEmber", k =>
+                {
+                    k.Blob(Tone(Look.Honey, 0.8f), Tone(Look.Butter, 1f), 0.35f, 5f, 6, 9);
+                    for (int i = 0; i < 7; i++)
+                    {
+                        k.Move(Shapes.Scatter(i, 7, 3) * 0.85f, Quaternion.Euler(i * 51f, i * 97f, 0f), Vector3.one * 0.7f);
+                        k.Prism(4, 0.2f, 0f, 0.7f, Tone(Look.Plum, 0.3f), Tone(Look.Honey, 0.9f));
+                    }
+                });
+                // Radius 1 on the floor, open towards z. Both ends curl up, so the gap is easy to find.
+                case PartKind.Wave: return Once("DiveWave", k =>
+                {
+                    const float from = OldDropRule.HalfGap, span = 6.2832f - 2f * from;
+                    k.Tube(t => { float a = from + t * span; return new Vector3(Mathf.Sin(a), 0.25f + Mathf.Pow(Mathf.Abs(t * 2f - 1f), 24f) * 0.9f, Mathf.Cos(a)); },
+                        t => 0.07f + 0.02f * Mathf.Sin(t * 60f), t => Tone(Color.Lerp(Danger, Look.Water, 0.25f), 0.55f + Mathf.Pow(Mathf.Abs(t * 2f - 1f), 24f) * 0.4f), 72, 6);
+                    k.Tube(t => { float a = from + t * span; return new Vector3(Mathf.Sin(a) * 0.93f, 0.12f, Mathf.Cos(a) * 0.93f); },
+                        t => 0.06f, t => Tone(Look.Water, 0.3f, 0.9f), 72, 5);
+                });
+                // One rib from the middle to the wall, low enough to sweep you up.
+                case PartKind.Arm: return Once("DiveArm", k =>
+                {
+                    k.Tube(t => new Vector3(Mathf.Sin(t * 7f) * 0.07f, 0.55f + Mathf.Sin(t * Mathf.PI) * 0.55f, 0.6f + t * (DivePlan.Border - 0.7f)),
+                        t => Mathf.Lerp(0.36f, 0.14f, t), t => Tone(Color.Lerp(Look.Bone, Danger, 0.15f + t * 0.3f), 0.1f + t * 0.25f), 16, 7);
+                    for (int i = 1; i < 7; i++)
+                    {
+                        k.Move(new Vector3(0f, 0.35f, 0.6f + i), Quaternion.Euler(0f, 0f, i % 2 == 0 ? 115f : -115f), Vector3.one);
+                        k.Prism(4, 0.16f, 0f, 0.55f, Tone(Look.Bone, 0.1f), Tone(Danger, 0.5f));
+                    }
+                });
                 case PartKind.Puff: return Once("DivePuff", k =>
                 {
                     k.Blob(Tone(Look.Plum), Tone(Color.Lerp(Look.Plum, Look.Butter, 0.4f), 0.2f), 0.5f, 2f);

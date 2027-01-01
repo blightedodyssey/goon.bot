@@ -41,6 +41,8 @@ namespace Gutrot.Tests
             if (exit >= 0) c.Move = ToExit(me, exit);
             switch (rule)
             {
+                case BossRule b when !b.Solved: BossBrain.Think(b, _run, me, ref c); break;
+                case BossRule _: c.Move = Vector3.ClampMagnitude(-me, 1f); c.Swallow = ++_beat % 90 < 60; break;
                 case PuffcapRule _: Puffs(ref c, rule, me); break;
                 case PebbletRule _: Stones(ref c, rule, me, exit); break;
                 case DewbeadRule _: Pool(ref c, rule, me); break;
