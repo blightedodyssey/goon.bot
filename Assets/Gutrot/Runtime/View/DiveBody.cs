@@ -17,16 +17,20 @@ namespace Gutrot
         Vector3 _face = Vector3.forward;
         float _stretch = 1f, _stretchSpeed, _bulge = 2f, _jelly, _pulse, _hurt;
         bool _full;
+        readonly PowerSet _powers;
+        readonly Beads _beads;
 
         public float Glow { get; private set; }
         public Vector3 World => _at.position;
 
-        public DiveBody(Transform parent, BellyMap map, Vector3 face)
+        public DiveBody(Transform parent, BellyMap map, PowerSet powers, Vector3 face)
         {
+            _powers = powers;
             _parent = parent;
             _face = face;
             _at = new GameObject("Small orb").transform;
             _at.SetParent(parent, false);
+            _beads = new Beads(_at);
             _turn = new GameObject("Body").transform;
             _turn.SetParent(_at, false);
             _skin = _turn.gameObject.AddComponent<OrbSkin>();
@@ -88,6 +92,7 @@ namespace Gutrot
                 _held[i].localPosition = new Vector3(Mathf.Cos(a) * 0.22f, Mathf.Sin(a * 1.3f) * 0.08f, Mathf.Sin(a) * 0.22f);
                 _held[i].localScale = Vector3.one * 0.17f;
             }
+            _beads.Tick(_powers, R, 1f);
             Shots(run);
         }
 
@@ -123,6 +128,15 @@ namespace Gutrot
                 Fx.Puff(World + run.Facing * R, Look.Skin, 8, 0.1f, 4f);
             }
             if ((e & DiveEvents.Struck) != 0) { Sfx.Pop(0.7f); Game.Freeze(0.05f); Game.Shake(0.3f); }
+            if ((e & DiveEvents.Blocked) != 0)
+            {
+                _hurt = 0.8f;
+                _jelly = 0.1f;
+                Game.Freeze(0.05f);
+                Game.Shake(0.25f);
+                Sfx.Bump(R, 8f);
+                Fx.Puff(World, Look.Leaf, 16, 0.1f, 6f);
+            }
             if ((e & DiveEvents.Hurt) != 0)
             {
                 _skin.Shed();

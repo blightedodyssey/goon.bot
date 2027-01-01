@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -89,7 +90,7 @@ namespace Gutrot.Tests
                     }
                 }
                 Assert.AreEqual(plan.Rooms.Length, seen.Count);
-                foreach (DiveRoom r in plan.Rooms) Assert.LessOrEqual(r.Depth, plan.Heart.Depth);
+                Assert.GreaterOrEqual(plan.Heart.Depth, System.Math.Min(DivePlan.FarEnough, plan.Rooms.Max(r => r.Depth)));
                 Assert.AreEqual(plan.Heart, plan.RoomAt(plan.Goal));
                 Assert.IsTrue(plan.Walkable(plan.StartPoint, 0.6f));
             }
@@ -153,17 +154,18 @@ namespace Gutrot.Tests
             return t;
         }
 
-        /// <summary>Runs to and fro in a straight line between a doorway and the far wall, mouth shut.</summary>
-        static int Careless(DiveRun run, float seconds)
+        /// <summary>Runs to and fro in a straight line between a doorway and the far wall, mouth shut. May dawdle at each end.</summary>
+        static int Careless(DiveRun run, float seconds, float dawdle)
         {
             DiveRoom room = run.Room;
             Vector3 n = DivePlan.Normal(room.Doors[0].Side);
-            float way = 1f;
+            float way = 1f, wait = 0f;
             for (float t = 0f; t < seconds; t += Dt)
             {
                 float at = Vector3.Dot(run.Position - room.Centre, n);
-                if (at > 5.3f) way = -1f; else if (at < -5.3f) way = 1f;
-                run.Tick(Dt, new DiveControls { Move = n * way });
+                if (at * way > 5.3f) { way = -way; wait = dawdle; }
+                wait -= Dt;
+                run.Tick(Dt, new DiveControls { Move = wait > 0f ? Vector3.zero : n * way });
             }
             return run.Hits;
         }
@@ -175,7 +177,8 @@ namespace Gutrot.Tests
             int careless = 0;
             for (int seed = 0; seed < 3; seed++)
             {
-                careless += Careless(new DiveRun(Plan(seed, 7, kind, level)), 10f);
+                // Shut stones push a steady runner along in time with them, so the dawdler counts too.
+                foreach (float dawdle in new[] { 0f, 0.5f, 1.1f, 2f }) careless += Careless(new DiveRun(Plan(seed, 7, kind, level)), 10f, dawdle);
 
                 // Crosses every room on the way, stopping at the heart's doorway unless this is the guardian's own test.
                 DiveRun run = new DiveRun(Plan(seed, 9, kind, level));

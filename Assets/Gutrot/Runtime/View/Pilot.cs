@@ -52,13 +52,13 @@ namespace Gutrot
                 i.Swallow = eye.Peek > 0.95f && _peekSince % 0.5f < 0.1f;
                 return i;
             }
-            bool big = Growth.CanSwallow(orb.Radius, Meadow.ToothSize);
+            bool big = orb.Powers.CanSwallow(orb.Radius, Meadow.ToothSize);
             Meal goal = null;
             float best = float.MaxValue;
             bool spitting = _clock > _spitAt && orb.Map.Meals > 2 && orb.PetalCount > 0;
             foreach (Meal m in meadow.Meals)
             {
-                bool wanted = spitting ? m.IsPod : !m.IsPod && Growth.CanSwallow(orb.Radius, m.Size);
+                bool wanted = spitting ? m.IsPod : !m.IsPod && orb.Powers.CanSwallow(orb.Radius, m.Size);
                 if (!wanted) continue;
                 float d = Vector3.Distance(m.Position, orb.Position) / (spitting ? 1f : 0.4f + m.Size / orb.Radius);
                 if (big && m.Food.Kind == FoodKind.OldTooth) d = 0f;
@@ -83,11 +83,11 @@ namespace Gutrot
             return i;
         }
 
-        public void Dived(Dive dive)
+        public void Dived(Dive dive, Orb orb)
         {
             _dives++;
             _peekSince = 0f;
-            Debug.Log($"PILOT: dive {_dives}, won {dive.Won}, rooms {dive.Run.Plan.Rooms.Length}, hits {dive.Run.Hits}, petals {dive.Run.Petals}, {_clock:0} s");
+            Debug.Log($"PILOT: dive {_dives}, won {dive.Won}, holds {string.Join(" + ", System.Linq.Enumerable.Select(orb.Powers.Held, p => p.Tier + " " + p.Name))}, rooms {dive.Run.Plan.Rooms.Length}, hits {dive.Run.Hits}, petals {dive.Run.Petals}, {_clock:0} s");
         }
 
         /// <summary>Returns true when the run is over.</summary>

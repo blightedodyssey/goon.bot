@@ -260,9 +260,15 @@ namespace Gutrot
         static void Flat(MeshKit k, float near, float far)
         {
             Color c = Tone(Danger, 0.16f, 0.4f);
-            Vector3 a = new Vector3(-near, 0f, 0f), b = new Vector3(near, 0f, 0f), e = new Vector3(far, 0f, 1f), d = new Vector3(-far, 0f, 1f);
-            k.Tri(a, d, e, c, c, c);
-            k.Tri(a, e, b, c, c, c);
+            // Ripples rather than a slab, so the floor still shows.
+            const int bars = 9;
+            for (int i = 0; i < bars; i++)
+            {
+                float z0 = i / (float)bars, z1 = (i + 0.6f) / bars, w0 = Mathf.Lerp(near, far, z0), w1 = Mathf.Lerp(near, far, z1);
+                Vector3 a = new Vector3(-w0, 0f, z0), b = new Vector3(w0, 0f, z0), e = new Vector3(w1, 0f, z1), d = new Vector3(-w1, 0f, z1);
+                k.Tri(a, d, e, c, c, c);
+                k.Tri(a, e, b, c, c, c);
+            }
         }
 
         public static Mesh Heart() => Once("DiveHeart", k =>

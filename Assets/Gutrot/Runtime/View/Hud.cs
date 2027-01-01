@@ -7,7 +7,7 @@ namespace Gutrot
     public sealed class Hud : MonoBehaviour
     {
         public PanelSettings Panel { get; private set; }
-        Label _hint, _big, _small, _corner;
+        Label _hint, _big, _small, _corner, _list;
         VisualElement _bar, _fill, _shade;
         string _hintText = "";
         float _fade;
@@ -30,6 +30,10 @@ namespace Gutrot
             Place(_big, 0, 0, Length.Percent(9), StyleKeyword.Auto);
             _small = Text(root, 26, Look.Bone);
             Place(_small, 0, 0, Length.Percent(20), StyleKeyword.Auto);
+            _list = Text(root, 20, Look.Bone);
+            Place(_list, 24, StyleKeyword.Auto, 60, StyleKeyword.Auto);
+            _list.style.unityTextAlign = TextAnchor.UpperLeft;
+            _list.style.whiteSpace = WhiteSpace.Pre;
             _corner = Text(root, 15, Look.Bone);
             Place(_corner, 16, StyleKeyword.Auto, StyleKeyword.Auto, 12);
             _corner.style.opacity = 0.55f;
@@ -74,6 +78,8 @@ namespace Gutrot
             l.style.fontSize = size;
             l.style.color = c;
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            l.style.unityTextOutlineWidth = size > 20 ? 0.6f : 0f;
+            l.style.unityTextOutlineColor = new Color(0.12f, 0.08f, 0.16f, 0.9f);
             l.style.textShadow = new TextShadow { offset = new Vector2(0, 2), blurRadius = 5, color = new Color(0.1f, 0.15f, 0.18f, 0.85f) };
             parent.Add(l);
             return l;
@@ -84,6 +90,9 @@ namespace Gutrot
             e.style.position = Position.Absolute;
             e.style.left = l; e.style.right = r; e.style.top = t; e.style.bottom = b;
         }
+
+        public void Tint(Color c) => _big.style.color = c;
+        public void List(string lines) { if (_list.text != lines) _list.text = lines; }
 
         public void Tick(float dt, string hint, float progress, string big, string small, bool dim)
         {

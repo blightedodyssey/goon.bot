@@ -30,15 +30,15 @@ namespace Gutrot
         public bool Leave { get; private set; }
         public Vector3 Body => _body.World;
 
-        public void Build(BellyMap map, int seed, float cameraYaw)
+        public void Build(BellyMap map, PowerSet powers, int seed, int harder, float cameraYaw)
         {
             transform.position = Origin;
             _map = map;
-            var plan = new DivePlan(map, seed);
-            Run = new DiveRun(plan);
+            var plan = new DivePlan(map, seed, harder);
+            Run = new DiveRun(plan, powers);
             _towards = DiveSteer.Towards(plan, plan.Heart);
             _parts = new DiveParts(transform);
-            _body = new DiveBody(transform, map, DiveSteer.Turn(cameraYaw, 0f, 1f));
+            _body = new DiveBody(transform, map, powers, DiveSteer.Turn(cameraYaw, 0f, 1f));
             _heart = DiveParts.Make("Heart", transform, DiveShapes.Heart(), Look.Inside, false);
             _lamps = DiveParts.Make("Lamps", transform, DiveShapes.Lamps(), Look.Inside, false);
             _heart.gameObject.SetActive(false);
@@ -197,6 +197,8 @@ namespace Gutrot
                     grub = at;
                 }
             }
+            // No grub left: the only light is the one in you.
+            if (Run.Room.Behaves == FoodKind.Glowgrub) grub ??= Body;
             light.Tick(dt, Body, _body.Glow + (Won ? 1f : 0f), Look.Of(Run.Room.Kind), grub, Run.Dark, haze);
         }
 

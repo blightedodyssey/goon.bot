@@ -21,6 +21,7 @@ namespace Gutrot
         Camera _cam;
         int _dives, _won;
         float _told;
+        Power _gained;
         float _freeze, _finale = -1f, _moved;
         bool _paused, _peeked, _held, _fresh;
         int _seed, _slice;
@@ -100,7 +101,7 @@ namespace Gutrot
             if (!_paused && _dive != null) TickDive(real, dt, want);
             else if (!_paused && CanDive && want.Swallow && _fresh)
             {
-                _dive = Dive.Begin(_cam, _orb, _orb.Belly, _eye.Yaw, _seed * 31 + ++_dives);
+                _dive = Dive.Begin(_cam, _orb, _orb.Belly, _eye.Yaw, _seed * 31 + ++_dives, _won / 2);
             }
             else if (!_paused)
             {
@@ -122,8 +123,15 @@ namespace Gutrot
         {
             _dive.Tick(real, dt, want);
             if (!_dive.Done) return;
-            if (_dive.Won) { _won++; _told = 3.5f; _orb.Digest(); }
-            _pilot?.Dived(_dive);
+            if (_dive.Won)
+            {
+                DiveRun run = _dive.Run;
+                _gained = Power.Roll(new System.Random(_seed * 17 + _dives), run.Plan.Heart.Kind, run.Plan.Rooms.Length, run.Petals, _won++);
+                if (_slice > 2) _gained = _orb.Digest(_gained); else _orb.Feed();
+                _told = 4.5f;
+                Sfx.Sting();
+            }
+            _pilot?.Dived(_dive, _orb);
             Destroy(_dive.gameObject);
             _dive = null;
         }
@@ -131,10 +139,12 @@ namespace Gutrot
         void DrawHud(float real)
         {
             string hint = "", big = "", small = "";
-            bool bigEnough = Growth.CanSwallow(_orb.Radius, Meadow.ToothSize);
+            _hud.Tint(Look.Butter);
+            _hud.List(Held());
+            bool bigEnough = _orb.Powers.CanSwallow(_orb.Radius, Meadow.ToothSize);
             if (_paused) { big = "resting"; small = Hands.Pad ? "START: keep eating  ·  SELECT: new world" : "Esc or click: keep eating  ·  R: new world  ·  F10: quit"; }
             else if (_dive != null) hint = _dive.Hint;
-            else if (_told > 0f) { _told -= real; big = "Digested."; }
+            else if (_told > 0f) { _told -= real; Hail(out big, out small); }
             else if (_finale > 2f && _finale < 6f) { big = "It fits."; small = $"{_orb.Map.Rooms.Count} rooms now live in you"; }
             else if (_finale >= 6f) hint = Hands.Pad ? "SELECT: start again in a new world" : "R: start again in a new world";
             else if (_moved < 1.2f) hint = Hands.Pad ? "LEFT STICK to drift  ·  RIGHT STICK to look" : "W A S D to drift  ·  mouse to look";
@@ -145,8 +155,27 @@ namespace Gutrot
             else if (_orb.Spat == 0 && _orb.Swallowed > 8 || _orb.PodsOpened == 0 && NearPod()) hint = (Hands.Pad ? "LEFT TRIGGER" : "RIGHT MOUSE") + " to spit your last meal  ·  sealed pods burst";
             else if (bigEnough) hint = "the Old Tooth fits now";
 
-            float from = Growth.StartRadius, to = Meadow.ToothSize / Growth.Fits;
+            float from = Growth.StartRadius, to = Meadow.ToothSize / _orb.Powers.Jaw;
             _hud.Tick(real, hint, _dive != null ? -1f : (_orb.Radius - from) / (to - from), big, small, _paused);
+        }
+
+        void Hail(out string big, out string small)
+        {
+            big = "Digested.";
+            small = "";
+            if (_slice < 3) return;
+            big = _gained.Name;
+            small = $"{_gained.Tier.ToString().ToLowerInvariant()}  ·  {_gained.Says}";
+            _hud.Tint(Beads.Of(_gained.Tier));
+        }
+
+        /// <summary>What you hold, listed while you look inside yourself.</summary>
+        string Held()
+        {
+            if (_eye.Peek < 0.5f || _dive != null) return "";
+            var lines = new System.Text.StringBuilder();
+            foreach (Power p in _orb.Powers.Held) lines.Append($"{p.Tier.ToString().ToLowerInvariant()} {p.Name}: {p.Says}\n");
+            return lines.ToString();
         }
 
         bool NearPod()

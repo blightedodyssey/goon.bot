@@ -16,7 +16,9 @@ namespace Gutrot
         DiveWorld _world;
         DiveEye _eye;
         DivePilot _pilot;
-        bool _won;
+        bool _won, _spat;
+        int _hits;
+        float _hurtAt;
         DiveRun _run;
 
         public bool Done => _stage == Stage.Done;
@@ -24,14 +26,14 @@ namespace Gutrot
         public DiveRun Run => _run;
 
         /// <summary>Call from Game while nothing else moves the camera. Needs at least one room in the belly.</summary>
-        public static Dive Begin(Camera cam, Orb orb, BellyView belly, float yaw, int seed)
+        public static Dive Begin(Camera cam, Orb orb, BellyView belly, float yaw, int seed, int harder)
         {
             var d = new GameObject("Dive").AddComponent<Dive>();
             d._cam = cam;
             d._orb = orb;
             d._fall = new DiveFall(cam, orb, belly, yaw);
             d._world = new GameObject("Dive world").AddComponent<DiveWorld>();
-            d._world.Build(orb.Map, seed, d._fall.Yaw);
+            d._world.Build(orb.Map, orb.Powers, seed, harder, d._fall.Yaw);
             d._run = d._world.Run;
             d._eye = new DiveEye(cam, d._world.Run.Plan, DiveWorld.Origin, d._world.Run.Plan.StartPoint, d._fall.Yaw);
             Sfx.Open(orb.Radius * 2f);
@@ -124,9 +126,13 @@ namespace Gutrot
                 if (_stage != Stage.Inside) return "";
                 if (_world.Won) return "";
                 DiveRun run = _world.Run;
-                if (run.Held.Count > 0 && run.Hits + run.Shots.Count == 0 && _played < 40f) return (Hands.Pad ? "LEFT TRIGGER" : "RIGHT MOUSE") + " to spit it back";
-                if (_played < 6f) return "follow the lit vein to the heart";
+                _spat |= run.Shots.Count > 0;
+                if (run.Petals == 0) return "no petals left to hold on with";
+                if (run.Hits != _hits) { _hits = run.Hits; _hurtAt = _played; }
+                if (_hits > 0 && _played - _hurtAt < 1.6f) return run.Petals == 1 ? "one petal left" : $"{run.Petals} petals left";
                 if (run.Room.IsHeart && run.RuleOf(run.Room).Solved) return "swallow the heart";
+                if (run.Held.Count > 0 && !_spat && _played > 6f) return (Hands.Pad ? "LEFT TRIGGER" : "RIGHT MOUSE") + " to spit it back";
+                if (_played < 6f) return "follow the lit vein to the heart";
                 return _played > 25f && _played < 32f ? (Hands.Pad ? "hold LEFT BUMPER" : "hold TAB") + " to climb back out" : "";
             }
         }

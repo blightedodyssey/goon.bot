@@ -33,6 +33,7 @@ namespace Gutrot
         public const float Wall = 0.73f * Scale;
         public const float DoorHalf = 0.245f * Scale;
         const float Step = 0.4f;
+        public const int FarEnough = 3;
 
         static readonly Vector3[] Normals = Array.ConvertAll(Hex.Around, h => h.Centre.normalized);
 
@@ -42,7 +43,8 @@ namespace Gutrot
         public readonly DiveRoom Start, Heart;
         public readonly Vector3 StartPoint, Goal;
 
-        public DivePlan(BellyMap map, int seed)
+        /// <summary>Harder adds to every room's level, so later dives stay dangerous.</summary>
+        public DivePlan(BellyMap map, int seed, int harder = 0)
         {
             if (map.Rooms.Count == 0) throw new ArgumentException("An empty belly has nowhere to land.");
             var rng = new System.Random(seed);
@@ -52,7 +54,7 @@ namespace Gutrot
                 Room r = map.Rooms[i];
                 Rooms[i] = new DiveRoom
                 {
-                    Index = i, Cell = r.Cell, Kind = r.Kind, Level = r.Level, DoorBits = r.Doors, Depth = -1,
+                    Index = i, Cell = r.Cell, Kind = r.Kind, Level = r.Level + harder, DoorBits = r.Doors, Depth = -1,
                     Centre = r.Cell.Centre * Scale, Seed = r.Seed ^ rng.Next()
                 };
                 _at.Add(r.Cell, Rooms[i]);
@@ -71,24 +73,39 @@ namespace Gutrot
             Start.Depth = 0;
             var queue = new Queue<DiveRoom>();
             queue.Enqueue(Start);
-            Heart = Start;
+            var from = new int[Rooms.Length];
+            int deepest = 0;
             while (queue.Count > 0)
             {
                 DiveRoom r = queue.Dequeue();
-                if (r.Depth > Heart.Depth || r.Depth == Heart.Depth && Worth(r) > Worth(Heart)) Heart = r;
+                deepest = Mathf.Max(deepest, r.Depth);
                 foreach (Doorway d in r.Doors)
                 {
                     if (Rooms[d.To].Depth >= 0) continue;
                     Rooms[d.To].Depth = r.Depth + 1;
+                    from[d.To] = r.Index;
                     queue.Enqueue(Rooms[d.To]);
                 }
+            }
+
+            // Any far room can be the heart, so the way differs between dives. Ways through many kinds of room are likelier.
+            Heart = Start;
+            float total = 0f;
+            foreach (DiveRoom r in Rooms)
+            {
+                if (r.Depth < Mathf.Min(FarEnough, deepest)) continue;
+                int kinds = 0;
+                for (DiveRoom at = r; at != Start; at = Rooms[from[at.Index]]) kinds |= 1 << (int)Rooms[from[at.Index]].Kind;
+                int many = 0;
+                for (int k = kinds; k != 0; k &= k - 1) many++;
+                float weight = r.Kind == FoodKind.OldTooth ? 1e6f : Mathf.Pow(4f, many) * r.Depth + 0.01f;
+                total += weight;
+                if (rng.NextDouble() * total < weight) Heart = r;
             }
             Heart.IsHeart = true;
             Goal = Heart.Centre;
             // A one-room belly has the guardian in the middle, so land beside it.
             StartPoint = Start.Centre + (Start == Heart ? Normals[rng.Next(6)] * 4.5f : Vector3.zero);
-
-            static int Worth(DiveRoom r) => r.Kind == FoodKind.OldTooth ? int.MaxValue : r.Seed & 0xFFFFFF;
         }
 
         public static Vector3 Normal(int side) => Normals[side];

@@ -49,6 +49,8 @@ namespace Gutrot
         public readonly List<DivePart> Parts = new List<DivePart>();
         public readonly DiveRoom Room;
         protected readonly int Tier;
+        /// <summary>What the visitor brought. Set by DiveRun.</summary>
+        public PowerSet Powers = new PowerSet();
         protected readonly System.Random Rng;
 
         protected RoomRule(DiveRoom room)
@@ -86,8 +88,8 @@ namespace Gutrot
                 foreach (DivePart p in Parts)
                 {
                     Vector3 to = input.Player - p.At;
-                    if (!p.Edible || p.Gone || to.magnitude > BreathReach || Vector3.Dot(-to, input.Facing) <= 0f) continue;
-                    p.At += Vector3.ClampMagnitude(to, BreathPull * dt);
+                    if (!p.Edible || p.Gone || to.magnitude > BreathReach * Powers.Breath || Vector3.Dot(-to, input.Facing) <= 0f) continue;
+                    p.At += Vector3.ClampMagnitude(to, BreathPull * Powers.Breath * dt);
                 }
             var effect = new RoomEffect { Pace = 1f };
             Step(dt, input, input.Inside && DivePlan.Outward(input.Player, out _) < Threshold, ref effect);

@@ -1,17 +1,18 @@
 # Bottleneck board
 
-**The one thing limiting us now:** the two halves do not feed each other yet. What you
-fetch from the belly does not change how you play the meadow.
-**So the next effort goes to:** slice 3, powers with rarity.
+**The one thing limiting us now:** nothing can go wrong outside. The meadow has no danger,
+so a power is nice to have but never needed.
+**So the next effort goes to:** slice 4, something that hunts you, and the burst.
 
 | Ready to test | Sheet | Run |
 |---|---|---|
 | Slice 1: swallow and spit | [PLAYTEST.md](PLAYTEST.md) | `tools/play.sh slice-2 -slice 1 -seed 5` |
 | Slice 2: the dive | [PLAYTEST2.md](PLAYTEST2.md) | `tools/play.sh slice-2 -seed 7` |
+| Slice 3: powers | [PLAYTEST3.md](PLAYTEST3.md) | `tools/play.sh slice-3 -seed 21` |
 
 | Next | Waiting behind it |
 |---|---|
-| Slice 3: powers | Burst, prelude and boss, the long dark, the ending |
+| Slice 4: burst | Prelude and boss, the long dark, the ending |
 
 **Not now:** menus, saving, settings, music, final art, Windows packaging, trailer.
 

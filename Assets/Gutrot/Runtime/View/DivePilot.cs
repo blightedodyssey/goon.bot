@@ -164,7 +164,7 @@ namespace Gutrot
 
         void Tooth(ref DiveControls c, OldToothRule rule, Vector3 me)
         {
-            if (rule.Solved) { c.Move = Vector3.ClampMagnitude(-me, 1f); return; }
+            if (rule.Solved) { c.Move = Vector3.ClampMagnitude(-me, 1f); c.Swallow = _now % 1.5f < 1f; return; }
             DivePart tooth = rule.Parts[0], chip = Closest(rule, PartKind.Chip, me);
             Vector3 gap = me - tooth.At;
             if (tooth.Warn <= 0f) _dodge = 0f;

@@ -23,6 +23,9 @@ namespace Gutrot
         public static readonly Vector3 Start = new Vector3(0f, 0f, -40f);
         static readonly Vector3 ToothSpot = new Vector3(0f, 0f, 14f);
 
+        /// <summary>Nothing runs from you.</summary>
+        public bool Calm;
+
         public readonly List<Meal> Meals = new List<Meal>();
         System.Random _rng;
         Mesh _pod;
@@ -99,12 +102,14 @@ namespace Gutrot
             return false;
         }
 
+        static readonly Dictionary<string, Mesh> Models = new Dictionary<string, Mesh>();
         /// <summary>A Blender model if there is one, otherwise null so the code-made shape is used.</summary>
         public static Mesh Model(string name, int variant)
         {
-            foreach (Mesh m in Resources.LoadAll<Mesh>("Models/" + name))
-                if (m.name == name + "_" + variant) return m;
-            return null;
+            string key = name + "_" + variant;
+            if (Models.TryGetValue(key, out Mesh known) && known != null) return known;
+            foreach (Mesh m in Resources.LoadAll<Mesh>("Models/" + name)) Models[m.name] = m;
+            return Models.TryGetValue(key, out known) ? known : null;
         }
 
         static readonly Dictionary<int, Mesh> Cache = new Dictionary<int, Mesh>();
@@ -149,6 +154,13 @@ namespace Gutrot
         }
 
         /// <summary>Opens a pod into food that fits whoever opened it.</summary>
+        public void Resize(Meal m, float size)
+        {
+            m.Food = new Morsel(m.Food.Kind, size);
+            m.Velocity = Vector3.up * 4f;
+            m.Loose = true;
+        }
+
         public void Burst(Meal pod, float eaterRadius)
         {
             Vector3 p = pod.Position;
@@ -210,7 +222,7 @@ namespace Gutrot
             m.NextHop -= dt;
             Vector3 away = m.Position - orb;
             away.y = 0f;
-            bool scared = away.magnitude < orbRadius * 4.5f + m.Size && Growth.CanSwallow(orbRadius, m.Size);
+            bool scared = away.magnitude < orbRadius * 4.5f + m.Size && !Calm && Growth.CanSwallow(orbRadius, m.Size);
             if (m.NextHop > (scared ? 0.9f : 0f)) return;
             m.NextHop = scared ? F(1.1f, 1.5f) : F(1.4f, 4f);
             float a = F(0f, 6.28f);

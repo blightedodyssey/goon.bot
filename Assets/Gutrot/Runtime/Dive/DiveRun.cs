@@ -13,7 +13,7 @@ namespace Gutrot
     }
 
     [Flags]
-    public enum DiveEvents { None = 0, Opened = 1, Ate = 2, Closed = 4, Spat = 8, Struck = 16, Hurt = 32, Entered = 64, Won = 128 }
+    public enum DiveEvents { None = 0, Opened = 1, Ate = 2, Closed = 4, Spat = 8, Struck = 16, Hurt = 32, Entered = 64, Won = 128, Blocked = 256 }
 
     public sealed class DiveShot { public Vector3 At, Velocity; public FoodKind Kind; public float Left = 1f; }
 
@@ -22,13 +22,16 @@ namespace Gutrot
     {
         public const float Radius = 0.6f, Speed = 7f, ShotSpeed = 17f, ShotRadius = 0.35f, GoalReach = 1.6f;
         public const int MaxPetals = 7, MaxHeld = 3;
+        public const float HeartFall = 0.9f;
         const float Mercy = 1.3f, Landing = 2f, Knock = 11f;
 
         readonly RoomRule[] _rules;
         readonly List<FoodKind> _held = new List<FoodKind>();
         readonly List<DiveShot> _shots = new List<DiveShot>();
         Vector3 _walk, _knock;
-        float _spitWish;
+        float _spitWish, _heartFree;
+        /// <summary>A spit was asked for and goes off as soon as the mouth is shut.</summary>
+        public bool SpitPending => _spitWish > 0f && _held.Count > 0;
 
         public readonly DivePlan Plan;
         public readonly Swallow Mouth = new Swallow();
@@ -47,10 +50,17 @@ namespace Gutrot
         public IReadOnlyList<DiveShot> Shots => _shots;
         public RoomRule RuleOf(DiveRoom room) => _rules[room.Index];
 
-        public DiveRun(DivePlan plan)
+        readonly PowerSet _powers;
+        /// <summary>Hits the barbs will still take for you.</summary>
+        public int Shields { get; private set; }
+
+        public DiveRun(DivePlan plan, PowerSet powers = null)
         {
             Plan = plan;
+            _powers = powers ?? new PowerSet();
+            Shields = _powers.Shields;
             _rules = Array.ConvertAll(plan.Rooms, RoomRule.For);
+            foreach (RoomRule r in _rules) r.Powers = _powers;
             Position = plan.StartPoint;
             Room = plan.Start;
             RuleOf(Room).Enter(Position - Room.Centre);
@@ -65,7 +75,7 @@ namespace Gutrot
             if (c.Aim.sqrMagnitude > 1e-4f) Facing = new Vector3(c.Aim.x, 0f, c.Aim.z).normalized;
 
             RoomRule here = RuleOf(Room);
-            DivePart bite = here.InMouth(Position - Room.Centre, Facing, Radius);
+            DivePart bite = here.InMouth(Position - Room.Centre, Facing, Radius * _powers.Breath);
             // A spit asked for in the middle of a gulp closes the mouth and goes off as soon as it can.
             _spitWish = c.Spit ? 0.5f : _spitWish - dt;
             switch (Mouth.Tick(dt, c.Swallow && _spitWish <= 0f, bite != null))
@@ -90,11 +100,18 @@ namespace Gutrot
             }
             events |= FlyShots(dt);
 
-            RoomEffect effect = here.Tick(dt, Input(Room, true));
+            RoomEffect effect = here.Tick(dt * _powers.Slow, Input(Room, true));
             // Neighbours keep their beat, so a room can be read from its doorway.
-            foreach (Doorway d in Room.Doors) _rules[d.To].Tick(dt, Input(Plan.Rooms[d.To], false));
+            foreach (Doorway d in Room.Doors) _rules[d.To].Tick(dt * _powers.Slow, Input(Plan.Rooms[d.To], false));
             Dark = effect.Dark;
-            if (effect.Hit && Safe <= 0f)
+            if (effect.Hit && Safe <= 0f && Shields > 0)
+            {
+                Shields--;
+                Safe = Mercy;
+                _knock = effect.Away * (Knock * 0.5f);
+                events |= DiveEvents.Blocked;
+            }
+            else if (effect.Hit && Safe <= 0f)
             {
                 Hits++;
                 Petals = Mathf.Max(0, Petals - 1);
@@ -104,7 +121,7 @@ namespace Gutrot
                 events |= DiveEvents.Hurt;
             }
 
-            Vector3 wish = Vector3.ClampMagnitude(new Vector3(c.Move.x, 0f, c.Move.z), 1f) * (Speed * effect.Pace);
+            Vector3 wish = Vector3.ClampMagnitude(new Vector3(c.Move.x, 0f, c.Move.z), 1f) * (Speed * _powers.Speed * (_powers.Speed > 1f ? 1f : effect.Pace));
             _walk = Vector3.Lerp(_walk, wish, 1f - Mathf.Exp(-14f * dt));
             _knock *= Mathf.Exp(-6f * dt);
             Position = Plan.Resolve(Position, Position + (_walk + _knock + effect.Push) * dt, Radius);
@@ -116,7 +133,9 @@ namespace Gutrot
                 RuleOf(now).Enter(Position - now.Centre);
                 events |= DiveEvents.Entered;
             }
-            if (Room.IsHeart && RuleOf(Room).Solved && (Position - Plan.Goal).magnitude < GoalReach)
+            // The heart has to come down first, and you have to swallow it.
+            if (RuleOf(Plan.Heart).Solved) _heartFree += dt;
+            if (_heartFree > HeartFall && Mouth.CanBite && Room.IsHeart && (Position - Plan.Goal).magnitude < GoalReach)
             {
                 Won = true;
                 events |= DiveEvents.Won;

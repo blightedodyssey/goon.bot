@@ -5,7 +5,7 @@ namespace Gutrot
     /// <summary>The camera inside. Close and low. When a wall is behind you it climbs over it, and only then pulls in.</summary>
     public sealed class DiveEye
     {
-        const float Arm = 7f, Head = 1.1f, OverWalls = 4.4f, Gap = 0.35f, Aside = 16f, Steepest = 78f;
+        const float Arm = 7f, Head = 1.1f, OverWalls = 4.4f, Gap = 0.35f, Aside = 16f, Steepest = 62f;
 
         readonly Camera _cam;
         readonly DivePlan _plan;
@@ -53,7 +53,7 @@ namespace Gutrot
         {
             // Looks a little to both sides, so it is already climbing when the view swings round to a wall.
             float climb = Mathf.Max(Needed(Yaw), Mathf.Max(Needed(Yaw - Aside), Needed(Yaw + Aside)) * 0.8f);
-            _climb = Mathf.Lerp(_climb, climb, 1f - Mathf.Exp(-(climb > _climb ? 16f : 3f) * dt));
+            _climb = Mathf.Lerp(_climb, climb, 1f - Mathf.Exp(-(climb > _climb ? 8f : 3f) * dt));
             // Near a wall, climbing at once is calmer than jumping closer.
             float want = Mathf.Lerp(_length, Arm, 1f - Mathf.Exp(-4f * dt)), free = Clear(_pitch + _climb, Yaw);
             while (free < want - 0.3f && _climb < climb) { _climb = Mathf.Min(climb, _climb + 2f); free = Clear(_pitch + _climb, Yaw); }

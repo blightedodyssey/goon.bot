@@ -21,7 +21,7 @@ namespace Gutrot
         {
             Vector3 ahead = Turn(yaw, 0f, 1f);
             var c = new DiveControls { Move = Turn(yaw, want.Move.x, want.Move.y), Swallow = want.Swallow, Spit = want.Spit };
-            c.Aim = want.Spit ? Target(run, ahead, false) ?? ahead : want.Swallow || run.Mouth.Inhaling ? Target(run, ahead, true) ?? ahead : c.Move;
+            c.Aim = want.Spit || run.SpitPending ? Target(run, ahead, false) ?? ahead : want.Swallow || run.Mouth.Inhaling ? Target(run, ahead, true) ?? ahead : c.Move;
             return c;
         }
 

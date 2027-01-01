@@ -190,7 +190,7 @@ namespace Gutrot
             float lane = 0f;
             if (warn > 0f) for (lane = 1f; lane < 14f && DivePlan.Outward(p.At + p.Facing * lane, out _) < DivePlan.Wall; ) lane += 0.25f;
             Place(v.Mark, warn > 0f && !p.Gone, room.Centre + p.At + Vector3.up * 0.1f, Quaternion.LookRotation(p.Facing),
-                new Vector3((p.Size + DiveRun.Radius) * Mathf.Lerp(0.3f, 1f, warn), 1f, lane));
+                new Vector3((p.Size + DiveRun.Radius) * 1f, 1f, lane));
 
             if (here && p.Reach > v.Reach)
             {

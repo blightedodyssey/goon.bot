@@ -36,6 +36,7 @@ namespace Gutrot
             for (int i = 0; i < _caps; i++)
             {
                 DivePart cap = Parts[i];
+                if (exposed && Near(input.Player, cap.At, cap.Size * 0.6f + input.Radius)) effect.Push = (input.Player - cap.At).normalized * 8f;
                 if (cap.Reach >= 1f) continue;
                 _clock[i] += dt;
                 cap.Warn = Mathf.Clamp01((_clock[i] - Period[Tier] + Swell) / Swell);
@@ -100,7 +101,11 @@ namespace Gutrot
             Place();
             if (!exposed) return;
             float far = DivePlan.Outward(input.Player, out int side);
-            if (Parts[side].Reach > 0f && far + input.Radius > Face(Parts[side])) Hurt(ref effect, -Parts[side].Facing);
+            if (Parts[side].Reach <= 0f || far + input.Radius <= Face(Parts[side])) return;
+            // Only the slam hurts. A stone that is already shut is a wall, and walls only push.
+            float t = (_clock + side % 2 * Beat[Tier]) % (Beat[Tier] * 2f) - Beat[Tier];
+            if (t < Slide + 0.05f) Hurt(ref effect, -Parts[side].Facing);
+            else effect.Push = -Parts[side].Facing * 8f;
         }
 
         public static float Face(DivePart stone) => Mathf.Lerp(DivePlan.Wall, ShutAt, stone.Reach);
@@ -376,7 +381,7 @@ namespace Gutrot
     {
         public enum Mood { Aiming, Charging, Stuck, Broken }
         static readonly float[] Aim = { 1.6f, 1.4f, 1.2f, 1f }, Lock = { 0.65f, 0.55f, 0.48f, 0.42f }, Stay = { 2.6f, 2.2f, 1.9f, 1.6f };
-        static readonly int[] Toughness = { 2, 2, 3, 3 };
+        static readonly int[] Toughness = { 3, 3, 4, 4 };
         const float Charge = 15f;
         const int MostChips = 3;
 
@@ -423,7 +428,7 @@ namespace Gutrot
                     break;
 
                 default:
-                    if (_clock >= Stay[Tier]) Go(Mood.Aiming);
+                    if (_clock >= Stay[Tier] + Powers.Stuck) Go(Mood.Aiming);
                     break;
             }
             // When it is not charging it is only in the way.

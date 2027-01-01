@@ -92,6 +92,7 @@ namespace Gutrot.Tests
 
         readonly Dictionary<DivePart, float> _openSince = new Dictionary<DivePart, float>();
         float _now;
+        int _beat;
         public void Watch(float dt)
         {
             _now += dt;
@@ -184,7 +185,7 @@ namespace Gutrot.Tests
 
         void Tooth(ref DiveControls c, OldToothRule rule, Vector3 me)
         {
-            if (rule.Solved) { if (c.Move == Vector3.zero) c.Move = Vector3.ClampMagnitude(-me, 1f); return; }
+            if (rule.Solved) { if (c.Move == Vector3.zero) c.Move = Vector3.ClampMagnitude(-me, 1f); c.Swallow = ++_beat % 90 < 60; return; }
             DivePart tooth = rule.Parts[0], chip = Closest(rule, PartKind.Chip, me);
             Vector3 gap = me - tooth.At;
             if (tooth.Warn <= 0f) _dodge = 0f;

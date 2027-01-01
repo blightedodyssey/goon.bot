@@ -39,7 +39,7 @@ namespace Gutrot
             float k = _lit ? 1f - Mathf.Exp(-4f * dt) : 1f;
             _tint = Color.Lerp(_tint, room.linear, k);
             // In a glowgrub room the grubs are the light and you are not.
-            _dim = Mathf.Lerp(_dim, grub.HasValue ? 0.72f + dark * 0.26f : 0f, k);
+            _dim = Mathf.Lerp(_dim, grub.HasValue ? 0.84f + dark * 0.15f : 0f, k);
             _lamp = Vector3.Lerp(_lamp, grub.HasValue ? grub.Value - orb : Vector3.zero, _lit ? 1f - Mathf.Exp(-9f * dt) : 1f);
             _lit = true;
 

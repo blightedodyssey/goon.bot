@@ -91,12 +91,17 @@ namespace Gutrot
         }
         int _next;
 
+        // The wings go early, so a loss can be seen.
+        static readonly int[] Fall = { 6, 1, 5, 4, 0, 3, 2 };
+
         public bool Shed()
         {
-            for (int i = Petals - 1; i >= 0; i--)
+            foreach (int i in Fall)
                 if (_petalGoal[i] > 0f) { _petalGoal[i] = 0f; PetalCount--; return true; }
             return false;
         }
+
+        void OnDestroy() { foreach (MeshFilter f in GetComponentsInChildren<MeshFilter>(true)) Destroy(f.sharedMesh); }
 
         public void Refresh(float dt)
         {
