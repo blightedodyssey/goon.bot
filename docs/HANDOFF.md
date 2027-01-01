@@ -30,3 +30,9 @@ Look at its picture and its diff, copy only `Assets/Gutrot` code from its commit
 
 ## Known gaps
 No Windows build since the dungeon began. The Intel chip runs the arena at about 40 fps. `Assets/Gutrot/Shell` is the owner's own settings menu work, not ours, not in git.
+
+## Update 17:00: Claude stood down, Gemini orchestrates
+- All jobs Claude started are stopped (Grok is out of usage). Nothing of Claude's is running.
+- Unbuilt, untested code is committed only in the local copy `gutrot-deepseek/game`: 12-moves (Grok), 10-ground partial (DeepSeek). 11-join not started. Build and test before merging here.
+- Cloud build file: `.github/workflows/unity-build.yml` (never run; needs the Unity licence secrets).
+- Music: owner judged the first clips not good enough; other agents own music now. `opencode.json` and `AGENTS.md` in `gutrot-grok/out/music` are switched off (`.off`).
