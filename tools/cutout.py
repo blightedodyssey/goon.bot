@@ -12,7 +12,7 @@ src = pathlib.Path(sys.argv[1])
 out = pathlib.Path(__file__).resolve().parent.parent / "Assets/Gutrot/Resources/Paint"
 out.mkdir(parents=True, exist_ok=True)
 files = {p.stem: p for p in sorted(src.iterdir()) if p.suffix in (".png", ".jpg")}
-whole = re.compile(r"^(sky|ground|bark|meat)_")
+whole = re.compile(r"^(sky|ground|bark|meat|belly|bellyfloor|bellywall)_")
 
 
 def cut(path, deep):

@@ -10,7 +10,7 @@ namespace Gutrot.EditorTools
         {
             if (!assetPath.Contains("/Resources/Paint/")) return;
             var t = (TextureImporter)assetImporter;
-            bool tile = assetPath.Contains("ground_") || assetPath.Contains("meat_") || assetPath.Contains("bark_");
+            bool tile = assetPath.Contains("ground_") || assetPath.Contains("bellyfloor_") || assetPath.Contains("bellywall_") || assetPath.Contains("meat_") || assetPath.Contains("bark_");
             t.npotScale = TextureImporterNPOTScale.None;
             t.alphaIsTransparency = !tile;
             t.mipmapEnabled = true;
