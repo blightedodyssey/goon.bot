@@ -1,0 +1,357 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Gutrot
+{
+    /// <summary>The player: glides, turns inside out, swallows and spits.</summary>
+    public sealed class Orb : MonoBehaviour
+    {
+        sealed class Falling { public Transform At; public Vector3 From; public Room Room; public float Clock, Size; public FoodKind Kind; public bool Landed; }
+
+        const float FallTime = 0.42f;
+
+        public BellyMap Map { get; private set; }
+        public Vector3 Position { get; private set; }
+        public Vector3 Velocity { get; private set; }
+        public Vector3 Face { get; private set; } = Vector3.forward;
+        public float Radius { get; private set; } = Growth.StartRadius;
+        public float Openness => _skin.Openness;
+        public bool Inhaling => _mouth.Inhaling;
+        public int PetalCount => _skin.PetalCount;
+        public int Swallowed { get; private set; }
+        public int Spat { get; private set; }
+        public int PodsOpened { get; private set; }
+        public bool AteTooth { get; private set; }
+        public float Reach => Radius * 4.6f + 1.1f;
+
+        readonly Swallow _mouth = new Swallow();
+        readonly List<Falling> _falling = new List<Falling>();
+        readonly List<Meal> _caught = new List<Meal>();
+        OrbSkin _skin;
+        BellyView _belly;
+        Transform _body, _shadow;
+        Meadow _meadow;
+        float _bulk = Growth.StartBulk, _hover, _hoverSpeed, _stretch = 1f, _stretchSpeed, _bulge = 2f, _spitPulse, _spitWait, _glow, _strain, _jelly;
+        Vector3 _lastVelocity;
+
+        public void Build(Meadow meadow, int seed)
+        {
+            _meadow = meadow;
+            Map = new BellyMap(seed);
+            _body = new GameObject("Body").transform;
+            _body.SetParent(transform, false);
+            _skin = _body.gameObject.AddComponent<OrbSkin>();
+            _skin.Build();
+            _belly = new GameObject("Belly").AddComponent<BellyView>();
+            _belly.transform.SetParent(transform, false);
+            _belly.Build(Map);
+
+            // The see-through skin casts no shadow, so a hidden ball does it.
+            _shadow = GameObject.CreatePrimitive(PrimitiveType.Sphere).transform;
+            Destroy(_shadow.GetComponent<Collider>());
+            _shadow.SetParent(transform, false);
+            var r = _shadow.GetComponent<MeshRenderer>();
+            r.sharedMaterial = Look.Solid;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+
+            Position = Meadow.Start + Vector3.up * (Ground.Height(Meadow.Start) + Radius * 1.3f);
+            _hover = Position.y;
+        }
+
+        public void Tick(float dt, Intent want, float cameraYaw, float peek)
+        {
+            float pace = Mathf.Sqrt(Radius / Growth.StartRadius);
+            Meal target = Aim();
+            Move(dt, want, cameraYaw, pace, target);
+
+            MouthEvent e = _mouth.Tick(dt, want.Swallow, Inhale(dt, pace));
+            switch (e)
+            {
+                case MouthEvent.Opened: _stretchSpeed -= 3.5f; Sfx.Open(Radius); break;
+                case MouthEvent.Bit: Bite(); break;
+                case MouthEvent.ClosedFull: Gulp(); break;
+                case MouthEvent.ClosedEmpty:
+                    _stretchSpeed += 3f;
+                    Sfx.Chomp(Radius);
+                    if (_strain > 0.3f) { Velocity -= Face * (5f * pace); _jelly = 0.12f; Sfx.Tonk(Radius); Game.Shake(0.25f); }
+                    break;
+            }
+            _strain = Mathf.Max(0f, _strain - dt * 3f);
+
+            _spitWait -= dt;
+            if (want.Spit && _spitWait <= 0f && !_mouth.Inhaling) Spit(cameraYaw, pace, target);
+            SpatHits();
+            Fall(dt);
+            Draw(dt, peek);
+        }
+
+        void Move(float dt, Intent want, float cameraYaw, float pace, Meal target)
+        {
+            Vector3 wish = Quaternion.Euler(0f, cameraYaw, 0f) * new Vector3(want.Move.x, 0f, want.Move.y);
+            float top = 5.6f * pace * (_mouth.Inhaling ? 0.62f : 1f);
+            Vector3 flat = new Vector3(Velocity.x, 0f, Velocity.z);
+            flat = Vector3.Lerp(flat, wish * top, 1f - Mathf.Exp(-(wish.sqrMagnitude > 0.01f ? 7.5f : 4.5f) * dt));
+            Velocity = flat;
+
+            Vector3 p = Ground.Contain(Position + flat * dt, Radius + 2f);
+            foreach (Meal m in _meadow.Meals)
+            {
+                Vector3 gap = p - m.Position;
+                gap.y = 0f;
+                float need = Radius * 0.95f + m.Size * 0.78f, d = gap.magnitude;
+                if (d >= need || d < 1e-4f) continue;
+                bool solid = m.IsPod || !Growth.CanSwallow(Radius, m.Size);
+                if (solid)
+                {
+                    Vector3 n = gap / d;
+                    p += n * (need - d);
+                    float into = Vector3.Dot(Velocity, n);
+                    if (into < 0f) { if (into < -3f) { _jelly = Mathf.Max(_jelly, 0.07f); Sfx.Bump(Radius, -into); } Velocity -= n * (into * 1.35f); }
+                }
+                else if (!m.Inhaled && !_mouth.Inhaling && m.SpatFor <= 0f)
+                {
+                    m.Velocity = -gap / d * (Mathf.Max(1.5f, flat.magnitude) * 0.9f) + Vector3.up * 1.2f;
+                    m.Spin = 200f;
+                    m.Loose = true;
+                }
+            }
+
+            float goal = Ground.Height(p) + Radius * 1.28f + Mathf.Sin(Time.time * 2.4f) * 0.06f * Radius;
+            _hoverSpeed += ((goal - _hover) * 70f - _hoverSpeed * 11f) * dt;
+            _hover = Mathf.Max(_hover + _hoverSpeed * dt, Ground.Height(p) + Radius * 1.02f);
+            p.y = _hover;
+            Position = p;
+
+            Vector3 facing = Face;
+            if (_mouth.Inhaling)
+                facing = target != null ? (target.Position - Position).normalized : Quaternion.Euler(0f, cameraYaw, 0f) * Vector3.forward;
+            else if (wish.sqrMagnitude > 0.02f) facing = wish.normalized;
+            else facing = new Vector3(Face.x, 0f, Face.z).normalized;
+            facing.y = Mathf.Clamp(facing.y, -0.6f, 0.5f);
+            Face = Vector3.Slerp(Face, facing.normalized, 1f - Mathf.Exp(-(_mouth.Inhaling ? 18f : 10f) * dt)).normalized;
+        }
+
+        /// <summary>The food the mouth turns toward: near, and roughly where the orb is already looking.</summary>
+        Meal Aim()
+        {
+            Meal best = null;
+            float bestScore = float.MaxValue;
+            foreach (Meal m in _meadow.Meals)
+            {
+                Vector3 to = m.Position - Position;
+                float d = to.magnitude - m.Size * 0.5f;
+                if (m.SpatFor > 0f || d > Reach) continue;
+                float off = Vector3.Angle(new Vector3(Face.x, 0f, Face.z), new Vector3(to.x, 0f, to.z));
+                if (off > 100f && d > Radius * 2f) continue;
+                float score = d * (1f + off / 50f) + (m.IsPod || !Growth.CanSwallow(Radius, m.Size) ? Reach * 2f : 0f);
+                if (score < bestScore) { bestScore = score; best = m; }
+            }
+            return best;
+        }
+
+        bool Inhale(float dt, float pace)
+        {
+            _caught.Clear();
+            if (!_mouth.Inhaling) return false;
+            float pull = Mathf.Clamp01(_mouth.Openness);
+            Vector3 throat = Position + Face * (Radius * 0.3f);
+            foreach (Meal m in _meadow.Meals)
+            {
+                if (m.SpatFor > 0f) continue;
+                Vector3 to = throat - m.Position;
+                float d = to.magnitude;
+                float ahead = Vector3.Dot(-to / Mathf.Max(d, 1e-3f), Face);
+                if (d > Reach + m.Size || ahead < 0.35f && d > Radius * 1.7f) continue;
+
+                if (m.IsPod || !Growth.CanSwallow(Radius, m.Size))
+                {
+                    if (d > Radius * 2.6f + m.Size) continue;
+                    m.Strain = 1f;
+                    _strain = Mathf.Min(1f, _strain + dt * 5f);
+                    Velocity += -to / d * (9f * pace * dt);
+                    continue;
+                }
+
+                float near = 1f - Mathf.Clamp01(d / (Reach + m.Size));
+                Vector3 swirl = Vector3.Cross(Face, to / Mathf.Max(d, 1e-3f)) * (2.5f * (1f - near));
+                Vector3 flow = (to / Mathf.Max(d, 1e-3f) * Mathf.Lerp(3f, 19f, near * near) + swirl) * (pace * pull) + Velocity * 0.6f;
+                m.Velocity = Vector3.Lerp(m.Velocity, flow, 1f - Mathf.Exp(-Mathf.Lerp(3f, 16f, near) * dt));
+                m.Position += m.Velocity * dt;
+                m.Position.y = Mathf.Max(m.Position.y, Ground.Height(m.Position) + m.Size * 0.55f);
+                m.Inhaled = m.Loose = true;
+                m.Spin = 260f * near;
+                m.At.Rotate(m.Spin * dt, m.Spin * 0.7f * dt, 0f, Space.World);
+                if (d < Radius * 0.85f + m.Size * 0.25f) _caught.Add(m);
+            }
+            return _caught.Count > 0;
+        }
+
+        void Bite()
+        {
+            foreach (Meal m in _caught)
+            {
+                Room room = Map.Add(m.Food, out Room neighbour);
+                float delay = FallTime * 0.92f + _falling.Count * 0.05f;
+                _belly.Show(room, delay);
+                _belly.Redraw(neighbour);
+                _falling.Add(new Falling { At = m.At, From = (m.Position - Position) / Radius, Room = room, Size = m.Size, Kind = m.Food.Kind });
+                _meadow.Meals.Remove(m);
+                m.At.SetParent(transform, true);
+                var r = m.At.GetComponent<MeshRenderer>();
+                r.sharedMaterial = Look.Inside;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _bulk += Growth.BulkFrom(m.Size);
+                _skin.Regrow(Look.Of(m.Food.Kind));
+                Swallowed++;
+                if (m.Food.Kind == FoodKind.OldTooth) AteTooth = true;
+            }
+        }
+
+        void Gulp()
+        {
+            float weight = 0f;
+            foreach (Falling f in _falling) if (f.Clock < 0.2f) weight = Mathf.Max(weight, Mathf.Clamp01(f.Size / Radius));
+            _bulge = 0f;
+            _skin.BulgeSize = Mathf.Lerp(0.16f, 0.42f, weight);
+            _stretchSpeed += Mathf.Lerp(6f, 12f, weight);
+            _jelly = Mathf.Lerp(0.05f, 0.11f, weight);
+            _glow = 1f;
+            Velocity += Face * (2.2f * Mathf.Sqrt(Radius / Growth.StartRadius));
+            Game.Freeze(Mathf.Lerp(0.03f, 0.075f, weight));
+            Game.Shake(Mathf.Lerp(0.08f, 0.32f, weight));
+            Sfx.Gulp(Radius, weight);
+            Fx.Puff(Position + Face * Radius, Look.Skin, 7, Radius * 0.16f, 2.5f);
+        }
+
+        void Spit(float cameraYaw, float pace, Meal target)
+        {
+            if (Map.Meals == 0 || PetalCount == 0) { _spitWait = 0.3f; _jelly = 0.05f; Sfx.Chomp(Radius); return; }
+            // The last meal may still be falling inward; let it land first.
+            if (_falling.Count > 0 || AteTooth) return;
+            Map.TryTakeLast(out Morsel food, out Room room, out bool gone, out Room neighbour);
+            if (gone) _belly.Remove(room); else _belly.Show(room, 0f);
+            _belly.Redraw(neighbour);
+            _skin.Shed();
+            _bulk = Mathf.Max(Growth.StartBulk, _bulk - Growth.BulkFrom(food.Size));
+
+            Vector3 aim = Quaternion.Euler(0f, cameraYaw, 0f) * Vector3.forward;
+            Meal pod = NearestPod(aim);
+            if (pod != null) aim = (pod.Position - Position).normalized;
+            Face = aim;
+            Meal shot = _meadow.Spawn(food, Position);
+            shot.Position = Position + aim * (Radius + food.Size);
+            shot.Velocity = aim * (15f * pace) + Vector3.up * (pod != null ? 1.2f : 3f) + Velocity * 0.5f;
+            shot.Loose = true;
+            shot.SpatFor = 0.7f;
+            shot.Spin = 700f;
+            shot.Appear = 0.35f;
+            Velocity -= aim * (4.5f * pace);
+            _stretchSpeed -= 9f;
+            _spitPulse = 1f;
+            _spitWait = 0.2f;
+            _jelly = 0.07f;
+            Spat++;
+            Game.Shake(0.15f);
+            Sfx.Spit(Radius);
+            Fx.Puff(shot.Position, Look.Of(food.Kind), 9, Radius * 0.13f, 4f);
+        }
+
+        Meal NearestPod(Vector3 aim)
+        {
+            Meal best = null;
+            float bestD = Radius * 9f + 6f;
+            foreach (Meal m in _meadow.Meals)
+            {
+                if (!m.IsPod) continue;
+                Vector3 to = m.Position - Position;
+                if (to.magnitude < bestD && Vector3.Angle(aim, to) < 24f) { best = m; bestD = to.magnitude; }
+            }
+            return best;
+        }
+
+        void SpatHits()
+        {
+            for (int i = _meadow.Meals.Count - 1; i >= 0; i--)
+            {
+                Meal shot = _meadow.Meals[i];
+                if (shot.SpatFor <= 0f || shot.Velocity.sqrMagnitude < 9f) continue;
+                for (int j = _meadow.Meals.Count - 1; j >= 0; j--)
+                {
+                    Meal hit = _meadow.Meals[j];
+                    if (hit == shot || hit.SpatFor > 0f) continue;
+                    float need = hit.Size * 1.05f + shot.Size;
+                    if ((hit.Position - shot.Position).sqrMagnitude > need * need) continue;
+                    if (hit.IsPod)
+                    {
+                        PodsOpened++;
+                        Fx.Puff(hit.Position, Look.Skin, 26, hit.Size * 0.2f, 7f);
+                        Sfx.Pop(hit.Size);
+                        Game.Shake(0.35f);
+                        Game.Freeze(0.05f);
+                        _meadow.Burst(hit, Radius);
+                    }
+                    else if (hit.Food.Kind == FoodKind.Glowgrub) { hit.Stunned = 3f; hit.Strain = 1f; Sfx.Bump(hit.Size, 5f); }
+                    else if (hit.Size > shot.Size) { hit.Strain = 1f; Sfx.Tonk(hit.Size); }
+                    else continue;
+                    shot.Velocity = Vector3.Reflect(shot.Velocity, (shot.Position - hit.Position).normalized) * 0.35f + Vector3.up * 2f;
+                    shot.SpatFor = 0f;
+                    return;
+                }
+            }
+        }
+
+        /// <summary>A swallowed meal keeps falling, shrinks, and lands where its room will stand.</summary>
+        void Fall(float dt)
+        {
+            for (int i = _falling.Count - 1; i >= 0; i--)
+            {
+                Falling f = _falling[i];
+                f.Clock += dt;
+                float t = Mathf.Clamp01(f.Clock / FallTime), ease = t * t * (3f - 2f * t);
+                Vector3 land = (_belly.Place(f.Room) - Position) / Radius;
+                Vector3 mid = Vector3.up * 0.35f;
+                Vector3 at = Vector3.Lerp(Vector3.Lerp(f.From, mid, ease), Vector3.Lerp(mid, land, ease), ease);
+                f.At.position = Position + at * Radius;
+                f.At.localScale = Vector3.one * Mathf.Lerp(Mathf.Min(f.Size, Radius * 0.75f), _belly.RoomSize * 0.5f, ease);
+                f.At.Rotate(0f, 500f * dt, 0f);
+                if (t < 1f) continue;
+                Sfx.Land(f.Kind, Map.Rooms.Count);
+                Destroy(f.At.gameObject);
+                _falling.RemoveAt(i);
+            }
+        }
+
+        void Draw(float dt, float peek)
+        {
+            Radius = Mathf.Lerp(Radius, Growth.Radius(_bulk), 1f - Mathf.Exp(-6f * dt));
+            _stretchSpeed += ((1f - _stretch) * 260f - _stretchSpeed * 15f) * dt;
+            _stretch = Mathf.Clamp(_stretch + _stretchSpeed * dt, 0.62f, 1.5f);
+            _jelly *= Mathf.Exp(-4.5f * dt);
+            _bulge += dt / 0.4f;
+            _spitPulse = Mathf.Max(0f, _spitPulse - dt * 6f);
+            _glow = Mathf.Max(0f, _glow - dt * 1.6f);
+
+            float speed = Velocity.magnitude / (5.6f * Mathf.Sqrt(Radius / Growth.StartRadius));
+            float along = _stretch * (1f + speed * 0.05f), across = 1f / Mathf.Sqrt(along);
+            transform.position = Position;
+            _body.rotation = Quaternion.LookRotation(Face) * Quaternion.Euler(speed * 7f, 0f, 0f);
+            _body.localScale = new Vector3(across, across, along) * Radius;
+            _shadow.localScale = Vector3.one * (Radius * 1.9f);
+
+            _skin.Openness = Mathf.Max(_mouth.Openness, _spitPulse * 0.5f);
+            _skin.BulgeAt = _bulge;
+            _skin.Jelly = _jelly + _strain * 0.03f;
+            _skin.Lift = Mathf.Clamp01(speed);
+            _skin.Refresh(dt);
+
+            Vector3 push = dt > 0f ? (Velocity - _lastVelocity) / dt : Vector3.zero;
+            _lastVelocity = Velocity;
+            _belly.transform.localScale = Vector3.one * Radius;
+            _belly.Tick(dt, push, peek);
+
+            float lamps = Mathf.Min(1f, Map.Count(FoodKind.Glowgrub) * 0.12f);
+            Look.Frame(Position, Radius, 0.45f + lamps + _glow * 0.9f, peek);
+            Sfx.Breath(_mouth.Inhaling ? Mathf.Clamp01(_mouth.Openness) : 0f, _strain, Radius);
+        }
+    }
+}

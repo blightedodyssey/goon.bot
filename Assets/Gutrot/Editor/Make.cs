@@ -1,0 +1,83 @@
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.UIElements;
+
+namespace Gutrot.EditorTools
+{
+    /// <summary>Called by build.sh. Setup writes the scene and project settings; the others make players.</summary>
+    public static class Make
+    {
+        const string ScenePath = "Assets/Gutrot/Scenes/Meadow.unity", Res = "Assets/Gutrot/Resources/";
+
+        [MenuItem("Gutrot/Set up project")]
+        public static void Setup()
+        {
+            PlayerSettings.productName = "Gutrot";
+            PlayerSettings.companyName = "Gutrot";
+            PlayerSettings.bundleVersion = "0.1.0";
+            PlayerSettings.colorSpace = ColorSpace.Linear;
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+            PlayerSettings.resizableWindow = true;
+            PlayerSettings.runInBackground = true;
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+
+            foreach (string guid in AssetDatabase.FindAssets("t:UniversalRendererData"))
+            {
+                var data = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(AssetDatabase.GUIDToAssetPath(guid));
+                foreach (var f in data.rendererFeatures.Where(f => f != null)) f.SetActive(false);
+                EditorUtility.SetDirty(data);
+            }
+            foreach (string guid in AssetDatabase.FindAssets("t:UniversalRenderPipelineAsset"))
+            {
+                var rp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(AssetDatabase.GUIDToAssetPath(guid));
+                rp.msaaSampleCount = 4;
+                rp.supportsHDR = true;
+                rp.shadowDistance = 42f;
+                rp.shadowCascadeCount = 2;
+                rp.mainLightShadowmapResolution = 2048;
+                rp.supportsCameraDepthTexture = false;
+                rp.supportsCameraOpaqueTexture = false;
+                EditorUtility.SetDirty(rp);
+            }
+
+            File.WriteAllText(Res + "Theme.tss", "@import url(\"unity-theme://default\");\n");
+            AssetDatabase.ImportAsset(Res + "Theme.tss");
+            var panel = AssetDatabase.LoadAssetAtPath<PanelSettings>(Res + "Panel.asset");
+            if (panel == null)
+            {
+                panel = ScriptableObject.CreateInstance<PanelSettings>();
+                AssetDatabase.CreateAsset(panel, Res + "Panel.asset");
+            }
+            panel.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(Res + "Theme.tss");
+            panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            panel.referenceResolution = new Vector2Int(1600, 900);
+            panel.match = 1f;
+            EditorUtility.SetDirty(panel);
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            new GameObject("Gutrot").AddComponent<Game>();
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            AssetDatabase.SaveAssets();
+            Debug.Log("MAKE: setup done, theme " + (panel.themeStyleSheet != null));
+        }
+
+        [MenuItem("Gutrot/Build Linux")]
+        public static void Linux() => Build(BuildTarget.StandaloneLinux64, "Builds/linux/gutrot.x86_64");
+        [MenuItem("Gutrot/Build Windows")]
+        public static void Windows() => Build(BuildTarget.StandaloneWindows64, "Builds/windows/Gutrot.exe");
+
+        static void Build(BuildTarget target, string path)
+        {
+            BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { ScenePath }, locationPathName = path, target = target });
+            Debug.Log($"MAKE: {target} {report.summary.result}, {report.summary.totalErrors} errors");
+            if (report.summary.result != BuildResult.Succeeded && Application.isBatchMode) EditorApplication.Exit(1);
+        }
+    }
+}

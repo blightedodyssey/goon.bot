@@ -1,0 +1,105 @@
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Gutrot
+{
+    /// <summary>As few words as possible. A hint goes away once you have done the thing.</summary>
+    public sealed class Hud : MonoBehaviour
+    {
+        public PanelSettings Panel { get; private set; }
+        Label _hint, _big, _small, _corner;
+        VisualElement _bar, _fill, _shade;
+        string _hintText = "";
+        float _fade;
+
+        public void Build(int seed)
+        {
+            Panel = Instantiate(Resources.Load<PanelSettings>("Panel"));
+            var doc = gameObject.AddComponent<UIDocument>();
+            doc.panelSettings = Panel;
+            VisualElement root = doc.rootVisualElement;
+            root.style.flexGrow = 1;
+            root.pickingMode = PickingMode.Ignore;
+
+            _shade = Box(root, 0, 0, 0, 0, new Color(0.1f, 0.14f, 0.18f, 0.55f));
+            _shade.style.opacity = 0;
+
+            _hint = Text(root, 26, Look.Butter);
+            Place(_hint, 0, 0, StyleKeyword.Auto, 54);
+            _big = Text(root, 64, Look.Butter);
+            Place(_big, 0, 0, Length.Percent(34), StyleKeyword.Auto);
+            _small = Text(root, 26, Look.Bone);
+            Place(_small, 0, 0, Length.Percent(47), StyleKeyword.Auto);
+            _corner = Text(root, 15, Look.Bone);
+            Place(_corner, 16, StyleKeyword.Auto, StyleKeyword.Auto, 12);
+            _corner.style.opacity = 0.55f;
+            _corner.text = "world " + seed;
+
+            _bar = new VisualElement();
+            _bar.style.position = Position.Absolute;
+            _bar.style.top = 26;
+            _bar.style.left = Length.Percent(38);
+            _bar.style.right = Length.Percent(38);
+            _bar.style.height = 10;
+            _bar.style.backgroundColor = new Color(0.1f, 0.14f, 0.18f, 0.4f);
+            Round(_bar, 5);
+            root.Add(_bar);
+            _fill = new VisualElement();
+            _fill.style.height = Length.Percent(100);
+            _fill.style.backgroundColor = Look.Skin;
+            Round(_fill, 5);
+            _bar.Add(_fill);
+            Label goal = Text(_bar, 16, Look.Bone);
+            goal.text = "big enough for the Old Tooth";
+            Place(goal, 0, 0, 14, StyleKeyword.Auto);
+        }
+
+        static void Round(VisualElement e, float r)
+        {
+            e.style.borderTopLeftRadius = e.style.borderTopRightRadius = e.style.borderBottomLeftRadius = e.style.borderBottomRightRadius = r;
+        }
+
+        static VisualElement Box(VisualElement parent, StyleLength l, StyleLength r, StyleLength t, StyleLength b, Color c)
+        {
+            var e = new VisualElement { pickingMode = PickingMode.Ignore };
+            e.style.backgroundColor = c;
+            parent.Add(e);
+            Place(e, l, r, t, b);
+            return e;
+        }
+
+        static Label Text(VisualElement parent, int size, Color c)
+        {
+            var l = new Label { pickingMode = PickingMode.Ignore };
+            l.style.fontSize = size;
+            l.style.color = c;
+            l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            l.style.textShadow = new TextShadow { offset = new Vector2(0, 2), blurRadius = 5, color = new Color(0.1f, 0.15f, 0.18f, 0.85f) };
+            parent.Add(l);
+            return l;
+        }
+
+        static void Place(VisualElement e, StyleLength l, StyleLength r, StyleLength t, StyleLength b)
+        {
+            e.style.position = Position.Absolute;
+            e.style.left = l; e.style.right = r; e.style.top = t; e.style.bottom = b;
+        }
+
+        public void Tick(float dt, string hint, float progress, string big, string small, bool dim)
+        {
+            if (hint != _hintText)
+            {
+                _fade -= dt * 5f;
+                if (_fade <= 0f) { _hintText = hint; _hint.text = hint; }
+            }
+            else _fade = Mathf.Min(1f, _fade + dt * 3f);
+            _hint.style.opacity = Mathf.Clamp01(_fade);
+            _fill.style.width = Length.Percent(Mathf.Clamp01(progress) * 100f);
+            _fill.style.backgroundColor = progress >= 1f ? Look.Honey : Look.Skin;
+            _big.text = big;
+            _small.text = small;
+            _bar.style.opacity = big.Length > 0 ? 0 : 1;
+            _shade.style.opacity = dim ? 1 : 0;
+        }
+    }
+}

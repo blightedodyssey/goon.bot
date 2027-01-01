@@ -27,6 +27,8 @@ survive.
 - Ending: great accomplishment and a sense of loss, overtaken by fulfilment.
 - Never too easy to beat. Never loses the player in the first 20 to 60 minutes.
 - Length: a full hour of real content, no padding (the jam minimum is 30 min).
+- Look: starts as a lush, wet, luminous dusk. Daylight dies as the world rots,
+  until only living things glow. (Concept A turning into concept D.)
 - Lighting, camera and loop should all feel new.
 - Target PC: RTX 4070 Ti. Must still run on an MX150 laptop with 16 GB RAM.
 - Original work. Other games and shows are inspiration only.

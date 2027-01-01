@@ -1,0 +1,288 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Gutrot
+{
+    /// <summary>One thing lying in the clearing.</summary>
+    public sealed class Meal
+    {
+        public Morsel Food;
+        public Transform At;
+        public Vector3 Position, Velocity;
+        public float Spin, Strain, SpatFor, NextHop, Stunned, Appear = 1f;
+        public bool IsPod, Loose, Inhaled;
+        public int Seed;
+        public float Size => Food.Size;
+        public float RestHeight => Food.Size * (IsPod ? 0.95f : 0.8f);
+    }
+
+    /// <summary>The clearing: ground, grass, horizon and everything edible in it.</summary>
+    public sealed class Meadow : MonoBehaviour
+    {
+        public const float ToothSize = 2f;
+        public static readonly Vector3 Start = new Vector3(0f, 0f, -40f);
+        static readonly Vector3 ToothSpot = new Vector3(0f, 0f, 14f);
+
+        public readonly List<Meal> Meals = new List<Meal>();
+        System.Random _rng;
+        Mesh _pod;
+
+        public void Build(int seed)
+        {
+            _rng = new System.Random(seed);
+            _pod = Model("Pod", 0) ?? Shapes.Pod();
+            Solid("Ground", GroundMesh(), Look.Solid, false);
+            Solid("Grass", GrassMesh(), Look.Grass, false);
+            Mesh rib = Model("Rib", 0) ?? Shapes.Rib();
+            for (int i = 0; i < 11; i++)
+            {
+                float a = i * Mathf.PI * 2f / 11f + F(-0.15f, 0.15f);
+                var at = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * F(60f, 70f);
+                at.y = Ground.Height(at) - 2f;
+                Transform t = Solid("Rib", rib, Look.Solid, false);
+                t.position = at;
+                t.rotation = Quaternion.LookRotation(-new Vector3(at.x, 0f, at.z)) * Quaternion.Euler(0f, F(-25f, 25f), F(-8f, 8f));
+                t.localScale = Vector3.one * F(14f, 24f);
+            }
+
+            Meal tooth = Spawn(new Morsel(FoodKind.OldTooth, ToothSize), ToothSpot);
+            tooth.At.rotation = Quaternion.Euler(0f, 180f, 0f);
+
+            for (int i = 0; i < 9; i++)
+            {
+                float a = F(0f, 6.28f), d = Mathf.Sqrt(F(0.02f, 1f)) * 42f;
+                Vector3 p = i == 0 ? Start + new Vector3(5f, 0f, 11f) : new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
+                if (Crowded(p, 3.5f)) continue;
+                SpawnPod(p, i == 0 ? 0.7f : Mathf.Lerp(0.7f, 1.6f, Far(p)));
+            }
+
+            for (int tries = 0, made = 0; made < 210 && tries < 2500; tries++)
+            {
+                float a = F(0f, 6.28f), d = Mathf.Sqrt(F(0f, 1f)) * (Ground.Edge - 5f);
+                var p = new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
+                float size = Mathf.Lerp(0.2f, 1.55f, Far(p)) * F(0.6f, 1.3f);
+                if (made % 4 == 0) size = F(0.18f, 0.5f);
+                if (Crowded(p, size + 0.5f) || Vector3.Distance(p, Start) < 1.6f) continue;
+                Spawn(new Morsel(Pick(), size), p);
+                made++;
+            }
+            // Something to eat in front of you from the first second.
+            for (int i = 0; i < 7; i++)
+                Spawn(new Morsel((FoodKind)(i % 6), 0.2f + i * 0.02f), Start + new Vector3(F(-1.2f, 1.2f), 0f, 2.2f + i * 0.9f));
+        }
+
+        static float Far(Vector3 p) => Mathf.Clamp01(Mathf.Pow(Vector3.Distance(p, Start) / 82f, 1.15f));
+        float F(float a, float b) => a + (float)_rng.NextDouble() * (b - a);
+
+        FoodKind Pick()
+        {
+            int r = _rng.Next(100);
+            return r < 24 ? FoodKind.Puffcap : r < 44 ? FoodKind.Pebblet : r < 60 ? FoodKind.Dewbead
+                 : r < 74 ? FoodKind.Thornbud : r < 87 ? FoodKind.Ribcurl : FoodKind.Glowgrub;
+        }
+
+        bool Crowded(Vector3 p, float gap)
+        {
+            foreach (Meal m in Meals)
+            {
+                float dx = m.Position.x - p.x, dz = m.Position.z - p.z, need = gap + m.Size;
+                if (dx * dx + dz * dz < need * need) return true;
+            }
+            return false;
+        }
+
+        /// <summary>A Blender model if there is one, otherwise null so the code-made shape is used.</summary>
+        static Mesh Model(string name, int variant)
+        {
+            foreach (Mesh m in Resources.LoadAll<Mesh>("Models/" + name))
+                if (m.name == name + "_" + variant) return m;
+            return null;
+        }
+
+        static readonly Dictionary<int, Mesh> Cache = new Dictionary<int, Mesh>();
+        static Mesh MeshFor(FoodKind kind, int seed)
+        {
+            int variant = kind == FoodKind.OldTooth ? 0 : (seed & 0xffff) % 3, key = (int)kind * 8 + variant;
+            if (!Cache.TryGetValue(key, out Mesh m) || m == null)
+                Cache[key] = m = Model(kind.ToString(), variant) ?? Shapes.Food(kind, variant);
+            return m;
+        }
+
+        public Meal Spawn(Morsel food, Vector3 where)
+        {
+            var meal = new Meal { Food = food, Seed = _rng.Next(), NextHop = F(0.5f, 3f) };
+            meal.At = Solid(food.Kind.ToString(), MeshFor(food.Kind, meal.Seed), Look.Solid, true);
+            where.y = Ground.Height(where) + meal.RestHeight;
+            meal.Position = where;
+            meal.At.position = where;
+            meal.At.rotation = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, Ground.Normal(where), 0.7f)) * Quaternion.Euler(0f, FacingStart(where) + F(-65f, 65f), 0f);
+            meal.At.localScale = Vector3.one * food.Size;
+            Meals.Add(meal);
+            return meal;
+        }
+
+        /// <summary>Most food has a face, so it is set down looking roughly at where the player comes from.</summary>
+        static float FacingStart(Vector3 p) => Mathf.Atan2(Start.x - p.x, Start.z - 8f - p.z) * Mathf.Rad2Deg;
+
+        void SpawnPod(Vector3 where, float size)
+        {
+            Meal pod = Spawn(new Morsel(FoodKind.Thornbud, size), where);
+            pod.IsPod = true;
+            pod.At.name = "Pod";
+            pod.At.GetComponent<MeshFilter>().sharedMesh = _pod;
+            pod.Position.y = Ground.Height(where) + pod.RestHeight;
+            pod.At.position = pod.Position;
+        }
+
+        public void Remove(Meal meal)
+        {
+            Meals.Remove(meal);
+            Destroy(meal.At.gameObject);
+        }
+
+        /// <summary>Opens a pod into food that fits whoever opened it.</summary>
+        public void Burst(Meal pod, float eaterRadius)
+        {
+            Vector3 p = pod.Position;
+            Remove(pod);
+            for (int i = 0; i < 5; i++)
+            {
+                float a = i * 1.257f + F(0f, 1f);
+                Meal m = Spawn(new Morsel(Pick(), eaterRadius * F(0.55f, 0.85f)), p);
+                m.Position = p + Vector3.up * 0.3f;
+                m.Velocity = new Vector3(Mathf.Cos(a) * 3f, F(4f, 6.5f), Mathf.Sin(a) * 3f);
+                m.Loose = true;
+                m.Spin = F(-300f, 300f);
+                m.Appear = 0.1f;
+            }
+        }
+
+        public void Tick(float dt, Vector3 orb, float orbRadius)
+        {
+            for (int i = Meals.Count - 1; i >= 0; i--)
+            {
+                Meal m = Meals[i];
+                m.SpatFor -= dt;
+                m.Stunned -= dt;
+                if (m.Food.Kind == FoodKind.Glowgrub && !m.IsPod) Hop(m, dt, orb, orbRadius);
+                if (m.Appear < 1f) m.Appear = Mathf.Min(1f, m.Appear + dt * 5f);
+
+                if (m.Loose && !m.Inhaled)
+                {
+                    m.Velocity += Vector3.down * (17f * dt);
+                    m.Position = Ground.Contain(m.Position + m.Velocity * dt, 1f);
+                    float floor = Ground.Height(m.Position) + m.RestHeight;
+                    if (m.Position.y < floor)
+                    {
+                        m.Position.y = floor;
+                        Vector3 n = Ground.Normal(m.Position);
+                        float into = Vector3.Dot(m.Velocity, n);
+                        if (into < 0f) m.Velocity -= n * (into * 1.4f);
+                        m.Velocity *= Mathf.Exp(-5f * dt) * (into < -1f ? 0.7f : 1f);
+                        m.Spin *= Mathf.Exp(-5f * dt);
+                        if (m.Velocity.sqrMagnitude < 0.25f) { m.Loose = false; m.Velocity = Vector3.zero; m.Spin = 0f; }
+                    }
+                    if (m.Spin != 0f) m.At.Rotate(0.4f * m.Spin * dt, m.Spin * dt, 0f, Space.World);
+                }
+
+                float near = Mathf.Exp(-(m.Position - orb).sqrMagnitude / (orbRadius * orbRadius * 30f));
+                float breathe = 1f + Mathf.Sin(Time.time * 2.1f + m.Seed % 7) * 0.015f + near * 0.02f * Mathf.Sin(Time.time * 7f + m.Seed % 5);
+                Vector3 shiver = m.Strain > 0f ? new Vector3(Mathf.Sin(Time.time * 61f), 0f, Mathf.Cos(Time.time * 53f)) * (m.Strain * 0.035f * m.Size) : Vector3.zero;
+                m.Strain = Mathf.Max(0f, m.Strain - dt * 5f);
+                m.At.position = m.Position + shiver;
+                float s = m.Size * m.Appear;
+                m.At.localScale = new Vector3(s / Mathf.Sqrt(breathe), s * breathe, s / Mathf.Sqrt(breathe));
+                m.Inhaled = false;
+            }
+        }
+
+        void Hop(Meal m, float dt, Vector3 orb, float orbRadius)
+        {
+            if (m.Loose || m.Inhaled || m.Stunned > 0f) return;
+            m.NextHop -= dt;
+            Vector3 away = m.Position - orb;
+            away.y = 0f;
+            bool scared = away.magnitude < orbRadius * 4.5f + m.Size && Growth.CanSwallow(orbRadius, m.Size);
+            if (m.NextHop > (scared ? 0.9f : 0f)) return;
+            m.NextHop = scared ? F(1.1f, 1.5f) : F(1.4f, 4f);
+            float a = F(0f, 6.28f);
+            Vector3 dir = scared ? away.normalized : new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+            float scale = Mathf.Sqrt(m.Size / 0.3f);
+            m.Velocity = dir * ((scared ? 3.6f : 1.6f) * scale) + Vector3.up * (3.2f * scale);
+            m.Loose = true;
+            m.At.rotation = Quaternion.LookRotation(dir);
+        }
+
+        Transform Solid(string name, Mesh mesh, Material material, bool shadow)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = material;
+            r.shadowCastingMode = shadow ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+            return go.transform;
+        }
+
+        static Mesh GroundMesh()
+        {
+            const int n = 150;
+            const float span = 150f;
+            var k = new List<Vector3>();
+            var c = new List<Color>();
+            var t = new List<int>();
+            for (int z = 0; z <= n; z++)
+                for (int x = 0; x <= n; x++)
+                {
+                    float px = (x / (float)n - 0.5f) * span, pz = (z / (float)n - 0.5f) * span;
+                    k.Add(new Vector3(px, Ground.Height(px, pz), pz));
+                    float a = Mathf.PerlinNoise(px * 0.07f + 40f, pz * 0.07f + 40f), b = Mathf.PerlinNoise(px * 0.31f + 9f, pz * 0.31f + 9f);
+                    Color col = Color.Lerp(Look.MossDeep, Look.Moss, a * 1.4f);
+                    c.Add(MeshKit.Tone(Color.Lerp(col, Look.MossPale, Mathf.Clamp01(b * 1.6f - 0.75f))));
+                }
+            for (int z = 0; z < n; z++)
+                for (int x = 0; x < n; x++)
+                {
+                    int i = z * (n + 1) + x;
+                    t.Add(i); t.Add(i + n + 1); t.Add(i + 1);
+                    t.Add(i + 1); t.Add(i + n + 1); t.Add(i + n + 2);
+                }
+            var m = new Mesh { name = "Ground" };
+            m.SetVertices(k); m.SetColors(c); m.SetTriangles(t, 0);
+            m.RecalculateNormals(); m.RecalculateBounds();
+            return m;
+        }
+
+        Mesh GrassMesh()
+        {
+            var p = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var uv = new List<Vector2>(); var t = new List<int>();
+            for (int i = 0; i < 9000; i++)
+            {
+                float a = F(0f, 6.28f), d = Mathf.Sqrt(F(0f, 1f)) * (Ground.Edge + 2f);
+                var at = new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
+                float thick = Mathf.PerlinNoise(at.x * 0.12f + 70f, at.z * 0.12f + 70f);
+                if (thick < F(0.2f, 0.6f)) continue;
+                at.y = Ground.Height(at);
+                Vector3 up = Ground.Normal(at);
+                for (int b = 0; b < 4; b++)
+                {
+                    float h = F(0.14f, 0.34f) * (0.6f + thick), turn = F(0f, 6.28f);
+                    var side = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn));
+                    Vector3 foot = at + side * F(0.02f, 0.16f);
+                    var lean = new Vector3(F(-0.1f, 0.1f), h, F(-0.1f, 0.1f));
+                    int s = p.Count;
+                    p.Add(foot - side * 0.022f); p.Add(foot + side * 0.022f); p.Add(foot + lean);
+                    Color low = MeshKit.Tone(Look.MossDeep), top = MeshKit.Tone(Color.Lerp(Look.Moss, Look.Leaf, F(0.1f, 0.6f)));
+                    c.Add(low); c.Add(low); c.Add(top);
+                    for (int q = 0; q < 3; q++) n.Add(up);
+                    uv.Add(Vector2.zero); uv.Add(Vector2.zero); uv.Add(Vector2.up);
+                    t.Add(s); t.Add(s + 1); t.Add(s + 2);
+                }
+            }
+            var m = new Mesh { name = "Grass", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            m.SetVertices(p); m.SetNormals(n); m.SetColors(c); m.SetUVs(0, uv); m.SetTriangles(t, 0);
+            m.RecalculateBounds();
+            return m;
+        }
+    }
+}

@@ -1,0 +1,110 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Gutrot
+{
+    /// <summary>Draws the belly map as a tiny world hanging inside the orb. It keeps its own sense of up and lags behind.</summary>
+    public sealed class BellyView : MonoBehaviour
+    {
+        sealed class Piece { public Room Room; public Transform At; public MeshFilter Mesh; public float Size, Speed, Delay; public bool Leaving; }
+
+        readonly Dictionary<Room, Piece> _pieces = new Dictionary<Room, Piece>();
+        readonly List<Piece> _all = new List<Piece>();
+        BellyMap _map;
+        Transform _tray;
+        float _fit = 0.35f;
+        Vector3 _offset;
+        Vector2 _tilt, _tiltSpeed;
+        float _turn;
+
+        public float Turn => _turn;
+
+        public void Build(BellyMap map)
+        {
+            _map = map;
+            _tray = new GameObject("Tray").transform;
+            _tray.SetParent(transform, false);
+        }
+
+        /// <summary>Where a room sits right now, in world space, so a falling meal can land on it.</summary>
+        public Vector3 Place(Room room) => _tray.TransformPoint(room.Cell.Centre);
+        public float RoomSize => _tray.lossyScale.x;
+
+        public void Show(Room room, float delay)
+        {
+            if (!_pieces.TryGetValue(room, out Piece p))
+            {
+                var go = new GameObject("Room " + room.Kind);
+                go.transform.SetParent(_tray, false);
+                go.transform.localPosition = room.Cell.Centre;
+                go.transform.localScale = Vector3.zero;
+                p = new Piece { Room = room, At = go.transform, Mesh = go.AddComponent<MeshFilter>() };
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterial = Look.Inside;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _pieces.Add(room, p);
+                _all.Add(p);
+            }
+            else p.Speed += 6f;
+            p.Delay = delay;
+            Rebuild(p);
+        }
+
+        public void Redraw(Room room)
+        {
+            if (room != null && _pieces.TryGetValue(room, out Piece p)) { Rebuild(p); p.Speed += 3f; }
+        }
+
+        public void Remove(Room room)
+        {
+            if (!_pieces.TryGetValue(room, out Piece p)) return;
+            _pieces.Remove(room);
+            p.Leaving = true;
+        }
+
+        static void Rebuild(Piece p)
+        {
+            if (p.Mesh.sharedMesh != null) Destroy(p.Mesh.sharedMesh);
+            p.Mesh.sharedMesh = Shapes.Room(p.Room);
+        }
+
+        /// <summary>Called by the orb with this object's transform already at the orb's centre and scaled to its radius.</summary>
+        public void Tick(float dt, Vector3 acceleration, float peek)
+        {
+            float k = 1f - Mathf.Exp(-5f * dt);
+            float extent = Mathf.Max(1.75f, _map.Extent);
+            _fit = Mathf.Lerp(_fit, 0.8f / extent, k);
+            _offset = Vector3.Lerp(_offset, Vector3.down * 0.2f, k);
+
+            Vector2 push = Vector2.ClampMagnitude(new Vector2(acceleration.x, acceleration.z) * 0.9f, 16f);
+            _tiltSpeed += ((push - _tilt) * 60f - _tiltSpeed * 7f) * dt;
+            _tilt += _tiltSpeed * dt;
+            _turn += dt * Mathf.Lerp(7f, 14f, peek);
+
+            transform.rotation = Quaternion.Euler(-_tilt.y, 0f, _tilt.x) * Quaternion.Euler(0f, _turn, 0f);
+            _tray.localPosition = _offset;
+            _tray.localScale = Vector3.one * _fit;
+
+            for (int i = _all.Count - 1; i >= 0; i--)
+            {
+                Piece p = _all[i];
+                if (p.Delay > 0f) { p.Delay -= dt; continue; }
+                p.Speed += ((p.Leaving ? 0f : 1f) - p.Size) * 210f * dt - p.Speed * 12f * dt;
+                p.Size = Mathf.Max(0f, p.Size + p.Speed * dt);
+                if (p.Leaving && p.Size < 0.03f)
+                {
+                    Destroy(p.Mesh.sharedMesh);
+                    Destroy(p.At.gameObject);
+                    _all.RemoveAt(i);
+                    continue;
+                }
+                p.At.localScale = new Vector3(1f, p.Size, 1f) * Mathf.Min(1f, p.Size * 1.2f);
+            }
+        }
+
+        void OnDestroy()
+        {
+            foreach (Piece p in _all) if (p.Mesh != null) Destroy(p.Mesh.sharedMesh);
+        }
+    }
+}
