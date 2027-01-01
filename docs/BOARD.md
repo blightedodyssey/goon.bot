@@ -9,7 +9,7 @@ A finished game of 1 to 3 hours that is never the same twice and worth playing a
 What changes each run: what you ate outside decides which rooms, creatures and traps the dungeon is made of; the boss is fused from those same creatures; the weapons you find; the power you keep. After the ending something new opens.
 
 ## The plan: five phases (the owner's, January 1)
-A phase ends at its gate. A "no" at the gate is fixed before the next phase starts. Dates are proposed.
+A phase ends at its gate. A "no" at the gate is fixed before the next phase starts. Dates agreed January 1. Before each phase or big build the owner is asked a few pointed questions first.
 
 | Phase | Gate | By |
 |---|---|---|
