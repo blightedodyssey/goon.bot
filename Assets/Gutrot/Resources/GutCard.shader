@@ -16,6 +16,7 @@ Shader "Gutrot/Card"
         _Turn ("Turn (flayed from edge)", Float) = 0
         _Light ("Light", Float) = 0
         _Part ("Comes apart in front of you", Float) = 0
+        _Grey ("Grey (wilted petal)", Float) = 0
     }
     SubShader
     {
@@ -57,6 +58,11 @@ Shader "Gutrot/Card"
                 clip(col.a - 0.5);
                 Part(i.uv, i.w);
                 col.rgb *= CardGrade(saturate(_GutRot));
+                if (_Grey > 0.001)
+                {
+                    float g = dot(col.rgb, float3(0.30, 0.50, 0.20));
+                    col.rgb = lerp(col.rgb, g.xxx * 0.72 + float3(0.045, 0.045, 0.052), saturate(_Grey));
+                }
                 if (_Light > 0.5)
                 {
                     float3 n = normalize(_WorldSpaceCameraPos - i.w);

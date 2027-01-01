@@ -17,8 +17,8 @@ namespace Gutrot
         public static Color Haze = Hex(0xC5D6E4), High = Hex(0x1E5EAE);
 
         public static Material Solid, Gut, Turned, Grass, TwoSided, Inside, InnerWall, OuterSkin, Collar, Petal;
-        /// <summary>Shared belly materials. Null until GutBelly loads. Belly is the room, Actor is a threat, Alarm is the floor warning.</summary>
-        public static Material Belly, Actor, Alarm;
+        /// <summary>Shared belly materials. Null until GutBelly loads. Belly is the room, Actor is a threat, Alarm is the flat landing ring, Spike is a painted lane.</summary>
+        public static Material Belly, Actor, Alarm, Spike;
         /// <summary>Painted ceiling. Null keeps today's sky.</summary>
         public static Texture BellySky0, BellySky2;
         /// <summary>Width of the painted petal for each unit of its length.</summary>
@@ -81,6 +81,10 @@ namespace Gutrot
                 Alarm = new Material(belly) { name = "Alarm", renderQueue = 2450 };
                 Alarm.SetFloat("_Alarm", 1f);
                 Alarm.SetFloat("_Receive", 0f);
+                Spike = new Material(belly) { name = "Spike", renderQueue = 2450 };
+                Spike.SetFloat("_Alarm", 1f);
+                Spike.SetFloat("_Spike", 1f);
+                Spike.SetFloat("_Receive", 0f);
             }
 
             var petal = Resources.Load<Texture2D>("Paint/petal_0");
@@ -214,6 +218,20 @@ namespace Gutrot
             Shader.SetGlobalFloat("_BellyFloorOn", floor0 != null ? 1f : 0f);
             Shader.SetGlobalFloat("_BellyWallOn", wall0 != null ? 1f : 0f);
             Shader.SetGlobalFloat("_BellyMeatOn", meat != null ? 1f : 0f);
+
+            Texture2D bark = Paint("bark_0");
+            Texture2D lan0 = Paint("lantern_0"), lan2 = Paint("lantern_2");
+            Texture2D mush0 = Paint("mushrooms_0"), mush2 = Paint("mushrooms_2");
+            if (lan2 == null) lan2 = lan0;
+            if (mush2 == null) mush2 = mush0;
+            Shader.SetGlobalTexture("_Bark0", bark != null ? bark : blank);
+            Shader.SetGlobalTexture("_Lantern0", lan0 != null ? lan0 : blank);
+            Shader.SetGlobalTexture("_Lantern2", lan2 != null ? lan2 : blank);
+            Shader.SetGlobalTexture("_Mushroom0", mush0 != null ? mush0 : blank);
+            Shader.SetGlobalTexture("_Mushroom2", mush2 != null ? mush2 : blank);
+            Shader.SetGlobalFloat("_BarkOn", bark != null ? 1f : 0f);
+            Shader.SetGlobalFloat("_LanternOn", lan0 != null ? 1f : 0f);
+            Shader.SetGlobalFloat("_MushroomOn", mush0 != null ? 1f : 0f);
 
             BellySky0 = Paint("belly_0");
             BellySky2 = Paint("belly_2");

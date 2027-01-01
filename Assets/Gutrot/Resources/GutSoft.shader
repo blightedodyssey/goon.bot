@@ -10,6 +10,9 @@ Shader "Gutrot/Soft"
         _Flesh ("Wet living wall", Float) = 0
         _Turned ("Turned into a hunter", Float) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
+        _GutTown ("Town piece inside the player orb", Float) = 0
+        _GutRoomDim ("Room light out", Float) = 0
+        _GutRoomFlash ("Room raw red flash", Float) = 0
     }
     SubShader
     {
@@ -21,6 +24,7 @@ Shader "Gutrot/Soft"
         TEXTURE2D(_Meat2); SAMPLER(sampler_Meat2);
         CBUFFER_START(UnityPerMaterial)
             float _Receive, _Sway, _Inside, _Cull, _Flesh, _Turned;
+            float _GutTown, _GutRoomDim, _GutRoomFlash;
         CBUFFER_END
 
         struct A { float3 p : POSITION; float3 n : NORMAL; float4 c : COLOR; float2 uv : TEXCOORD0; };
@@ -182,14 +186,49 @@ Shader "Gutrot/Soft"
                 float wet = saturate((_GutRot - 0.5) * 4.0);
                 float spec = step(0.955, saturate(dot(n, normalize(view + sun.direction)))) * wet * sh * (1.0 - grass);
                 c += spec * float3(0.85, 0.82, 0.78) * 0.55;
-                c += GutOrbLight(i.w, n);
-                c += i.c.rgb * i.c.a * (grass > 0 ? 0.5 : 2.3);
+                float3 addLight = GutOrbLight(i.w, n);
+                float3 addGlow = i.c.rgb * i.c.a * (grass > 0 ? 0.5 : 2.3);
+                if (_GutTown > 0.5) { float keep = 1.0 - 0.9 * saturate(_GutRoomDim); addLight *= keep; addGlow *= keep; }
+                c += addLight;
+                c += addGlow;
                 if (_Inside > 0)
                 {
                     // The little world is lit like gold from within, and like embers at the end.
                     float l = dot(c, float3(0.3, 0.5, 0.2));
                     float3 gold = lerp(float3(1.5, 0.86, 0.22), float3(1.6, 0.34, 0.08), _GutRot) * (l * 1.15 + 0.08 + 0.2 * saturate(n.y));
-                    return half4(lerp(c * 0.8, gold, 0.68), 1);
+                    float3 col = lerp(c * 0.8, gold, 0.68);
+                    if (_GutTown > 0.5)
+                    {
+                        // Hungry: the whole town dims.
+                        col *= lerp(1.0, 0.42, saturate(_GutHunger));
+                        // A gnawed room flashes raw red.
+                        if (_GutRoomFlash > 0.001) col = lerp(col, float3(2.6, 0.16, 0.06), saturate(_GutRoomFlash));
+                        // Empty: red cracks creep over the town, and darkness closes in from the glass.
+                        float empty = saturate(_GutEmpty);
+                        if (empty > 0.001)
+                        {
+                            float3 q = i.w * 3.1;
+                            float line1 = 1.0 - abs(GutNoise(q + 3.0) * 2.0 - 1.0);
+                            float line2 = 1.0 - abs(GutNoise(q * 2.17 + 11.0) * 2.0 - 1.0);
+                            float streak = max(line1, line2 - 0.02);
+                            float crack = step(1.0 - 0.02 - 0.09 * empty, streak);
+                            col = lerp(col, float3(2.4, 0.07, 0.03), crack);
+                            float rad = length(i.w - _GutOrb.xyz) / max(_GutOrb.w, 1e-3);
+                            float edge = lerp(1.08, 0.24, empty) + (GutNoise(i.w * 2.4 + 5.0) - 0.5) * 0.14;
+                            float dark = smoothstep(edge - 0.06, edge + 0.06, rad);
+                            col = lerp(col, float3(0.012, 0.004, 0.018), dark);
+                        }
+                        // A real meal floods warm light back from the mouth outwards.
+                        float relief = saturate(_GutRelief.y);
+                        if (relief > 0.001)
+                        {
+                            float d = distance(i.w, _GutMouth.xyz) / max(_GutOrb.w, 1e-3);
+                            float front = _GutRelief.x * 2.3;
+                            float lit = 1.0 - smoothstep(front - 0.35, front, d);
+                            col += lit * relief * (col * 0.9 + float3(0.55, 0.32, 0.10));
+                        }
+                    }
+                    return half4(col, 1);
                 }
                 return half4(GutFog(c, i.w), 1);
             }

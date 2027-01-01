@@ -8,6 +8,8 @@ namespace Gutrot
     {
         public const int Petals = 7;
         const int Sides = 40, BodyRows = 26, CollarRows = 9, PetalRows = 13, PetalCols = 7;
+        const float WiltTime = 0.30f, WiltGrey = 0.12f, WiltCurl = 0.22f;
+        static readonly int HollowId = Shader.PropertyToID("_GutHollow"), GreyId = Shader.PropertyToID("_Grey");
 
         public float Openness;
         /// <summary>0 to 1 while a meal travels from the lips to the back; anything else is no bulge.</summary>
@@ -15,13 +17,18 @@ namespace Gutrot
         public float BulgeSize, Jelly, Lift;
         /// <summary>1 tucks the petals away so they do not cover the belly when you look inside.</summary>
         public float Tuck;
+        /// <summary>0..1 darkness closing in from the glass rim when the belly is empty.</summary>
+        public float Hollow;
 
-        readonly float[] _petalSize = new float[Petals], _petalGoal = new float[Petals], _petalSpeed = new float[Petals];
+        readonly float[] _petalSize = new float[Petals], _petalGoal = new float[Petals], _petalSpeed = new float[Petals], _wilt = new float[Petals];
         readonly Color[] _petalColour = new Color[Petals];
         Mesh _body, _collar, _petals;
         Vector3[] _bodyP, _bodyN, _collarP, _collarN, _petalP;
         Color[] _petalC;
         float[] _cos, _sin;
+        Material _outerMat, _petalMat;
+        bool _ownPetal;
+        float _hollowSet = -1f, _greySet = -1f, _cave, _caveSpeed;
 
         public int PetalCount { get; private set; } = Petals;
 
@@ -41,13 +48,19 @@ namespace Gutrot
             for (int i = 0; i < edge.Length; i++) edge[i] = new Color(1f, 1f, 1f, i / (Sides + 1) / (CollarRows - 1f));
             _collar.colors = edge;
 
+            _outerMat = new Material(Look.OuterSkin) { name = "Orb outer skin" };
+            _outerMat.renderQueue = Look.OuterSkin.renderQueue;
+            _petalMat = Look.Petal != null ? new Material(Look.Petal) { name = "Orb petals" } : Look.TwoSided;
+            if (Look.Petal != null) _petalMat.renderQueue = Look.Petal.renderQueue;
+            _ownPetal = Look.Petal != null;
+
             Show("Inner wall", _body, Look.InnerWall, false);
-            Show("Outer skin", _body, Look.OuterSkin, false);
+            Show("Outer skin", _body, _outerMat, false);
             Show("Collar", _collar, Look.Collar, false);
             var uv = new Vector2[_petalP.Length];
             for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2(i % PetalCols / (PetalCols - 1f), i / PetalCols % PetalRows / (PetalRows - 1f));
             _petals.uv = uv;
-            Show("Petals", _petals, Look.Petal != null ? Look.Petal : Look.TwoSided, true);
+            Show("Petals", _petals, _petalMat, true);
             for (int i = 0; i < Petals; i++) { _petalSize[i] = _petalGoal[i] = 1f; _petalColour[i] = Look.Skin; }
             Refresh(0f);
         }
@@ -72,7 +85,7 @@ namespace Gutrot
             return m;
         }
 
-        void Show(string name, Mesh mesh, Material material, bool shadow)
+        MeshRenderer Show(string name, Mesh mesh, Material material, bool shadow)
         {
             var go = new GameObject(name);
             go.transform.SetParent(transform, false);
@@ -80,15 +93,18 @@ namespace Gutrot
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = material;
             r.shadowCastingMode = shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            return r;
         }
 
         /// <summary>A meal puts one petal back, in that meal's colour. If none are missing it recolours the oldest.</summary>
         public void Regrow(Color colour)
         {
             int at = -1;
-            for (int i = 0; i < Petals; i++) if (_petalGoal[i] == 0f) { at = i; break; }
+            for (int i = 0; i < Petals; i++) if (_petalGoal[i] == 0f) { at = i; PetalCount++; break; }
+            if (at < 0)
+                foreach (int i in Fall)
+                    if (_wilt[i] > 0f) { at = i; _wilt[i] = 0f; PetalCount++; _petalSize[i] = Mathf.Max(_petalSize[i], 0.25f); break; }
             if (at < 0) { at = _next; _next = (_next + 1) % Petals; _petalSize[at] = 0.25f; }
-            else PetalCount++;
             _petalGoal[at] = 1f;
             _petalColour[at] = Color.Lerp(colour, Look.Skin, 0.25f);
         }
@@ -100,16 +116,46 @@ namespace Gutrot
         public bool Shed()
         {
             foreach (int i in Fall)
-                if (_petalGoal[i] > 0f) { _petalGoal[i] = 0f; PetalCount--; return true; }
+                if (_petalGoal[i] > 0f && _wilt[i] <= 0f) { _petalGoal[i] = 0f; PetalCount--; return true; }
             return false;
         }
 
-        void OnDestroy() { foreach (MeshFilter f in GetComponentsInChildren<MeshFilter>(true)) Destroy(f.sharedMesh); }
+        /// <summary>The belly takes a petal: it goes grey, curls, and then tears away in grey blocks.</summary>
+        public void Wilt()
+        {
+            foreach (int i in Fall)
+                if (_petalGoal[i] > 0f && _wilt[i] <= 0f)
+                {
+                    _wilt[i] = 0.0001f;
+                    PetalCount--;
+                    return;
+                }
+        }
+
+        /// <summary>The glass caves in for a moment and springs back.</summary>
+        public void Cave(float strength = 1f)
+        {
+            _caveSpeed -= 2.8f * Mathf.Clamp(strength, -2f, 2f);
+        }
+
+        void OnDestroy()
+        {
+            foreach (MeshFilter f in GetComponentsInChildren<MeshFilter>(true)) Destroy(f.sharedMesh);
+            if (_outerMat != null) Destroy(_outerMat);
+            if (_ownPetal && _petalMat != null) Destroy(_petalMat);
+        }
 
         public void Refresh(float dt)
         {
             float lip = OrbShape.Lip(Openness);
             float time = Time.time;
+            if (dt > 0f)
+            {
+                _caveSpeed += (-_cave * 170f - _caveSpeed * 11f) * dt;
+                _cave += _caveSpeed * dt;
+                if (_cave * _cave + _caveSpeed * _caveSpeed < 1e-8f) { _cave = 0f; _caveSpeed = 0f; }
+            }
+            if (_outerMat != null && Hollow != _hollowSet) { _hollowSet = Hollow; _outerMat.SetFloat(HollowId, Hollow); }
             for (int r = 0; r < BodyRows; r++)
             {
                 float t = r / (BodyRows - 1f), angle = Mathf.Lerp(lip, Mathf.PI, t);
@@ -119,7 +165,7 @@ namespace Gutrot
                 {
                     float wave = (_cos[s * 3 % Sides] * 0.6f + _sin[s * 2 % Sides] * 0.4f) * Mathf.Sin(angle * 2f + time * 13f) * Jelly * fade
                                + Mathf.Sin(time * 1.9f + angle * 3f) * 0.008f;
-                    float rad = 1f + bulge + wave;
+                    float rad = 1f + bulge + wave + _cave * fade;
                     int i = r * (Sides + 1) + s;
                     var dir = new Vector3(fade * _cos[s], fade * _sin[s], Mathf.Cos(angle));
                     _bodyN[i] = dir;
@@ -162,15 +208,46 @@ namespace Gutrot
             length = 0.5f; breadth = 0.25f;
         }
 
+        void TearPetal(int p)
+        {
+            int start = p * PetalRows * PetalCols, count = PetalRows * PetalCols;
+            Vector3 local = Vector3.zero;
+            for (int i = 0; i < count; i++) local += _petalP[start + i];
+            local /= count;
+            float scale = transform.lossyScale.x;
+            if (scale < 1e-4f || float.IsNaN(scale)) return;
+            Fx.Fall(transform.TransformPoint(local), new Color(0.56f, 0.55f, 0.53f), 30, scale * 0.075f, scale * 1.7f, scale * 0.65f);
+        }
+
         void RefreshPetals(float lip, float dt, float time)
         {
             OrbShape.Collar(lip, 1f, out float baseAngle, out float baseRadius);
             float sn = Mathf.Sin(baseAngle), cs = Mathf.Cos(baseAngle);
+            float greyMax = 0f;
             for (int p = 0; p < Petals; p++)
             {
                 // A springy size, so a regrown petal overshoots and settles.
                 _petalSpeed[p] += ((_petalGoal[p] - _petalSize[p]) * 160f - _petalSpeed[p] * 13f) * dt;
                 _petalSize[p] = Mathf.Max(0f, _petalSize[p] + _petalSpeed[p] * dt);
+                float wilt = 0f, grey = 0f;
+                if (_wilt[p] > 0f)
+                {
+                    _wilt[p] += dt;
+                    if (_wilt[p] >= WiltTime)
+                    {
+                        TearPetal(p);
+                        _wilt[p] = 0f;
+                        _petalGoal[p] = 0f;
+                        _petalSize[p] = 0f;
+                        _petalSpeed[p] = 0f;
+                    }
+                    else
+                    {
+                        wilt = Mathf.Clamp01(_wilt[p] / WiltCurl);
+                        grey = Mathf.Clamp01(_wilt[p] / WiltGrey);
+                    }
+                }
+                greyMax = Mathf.Max(greyMax, grey);
                 float size = _petalSize[p] * (1f - 0.6f * Tuck);
                 Plan(p, out float around, out float length, out float breadth);
                 bool wing = p < 2;
@@ -188,10 +265,12 @@ namespace Gutrot
                 {
                     float t = r / (PetalRows - 1f);
                     float curl = lift - t * t * 0.8f * (1f - Openness * 0.7f);
+                    if (wilt > 0f) curl -= wilt * t * t * 2.4f;
                     Vector3 dir = back * Mathf.Cos(curl) + normal * Mathf.Sin(curl);
                     Vector3 up = normal * Mathf.Cos(curl) - back * Mathf.Sin(curl);
                     float width = (0.08f + breadth * Mathf.Sin(Mathf.PI * Mathf.Pow(t, 1.15f) * 0.95f)) * size;
                     if (Look.Petal != null) width = 0.5f * length * size * Look.PetalShape; // The painting has its own outline.
+                    if (wilt > 0f) width *= 1f - 0.25f * wilt;
                     for (int q = 0; q < PetalCols; q++)
                     {
                         float side = q / (PetalCols - 1f) * 2f - 1f, rim = Mathf.Max(Mathf.Abs(side), t * t);
@@ -202,10 +281,18 @@ namespace Gutrot
                         // Hot at the root, the meal's colour outward, with paler veins.
                         float vein = Mathf.Pow(Mathf.Abs(Mathf.Cos(side * 7f)), 6f) * (1f - t);
                         Color shade = Color.Lerp(Color.Lerp(Look.Honey, Look.Skin, Mathf.Clamp01(t * 3.2f)), c, Mathf.Clamp01(t * 2.2f - 0.25f));
-                        _petalC[i] = MeshKit.Tone(Color.Lerp(shade, Look.Butter, vein * 0.45f), Mathf.Lerp(0.5f, 0.06f, Mathf.Clamp01(t * 2f)) + vein * 0.12f);
+                        if (grey > 0f) shade = Color.Lerp(shade, new Color(0.58f, 0.57f, 0.55f), grey * 0.92f);
+                        Color tone = MeshKit.Tone(Color.Lerp(shade, Look.Butter, vein * 0.45f), Mathf.Lerp(0.5f, 0.06f, Mathf.Clamp01(t * 2f)) + vein * 0.12f);
+                        if (grey > 0f) tone.a *= 1f - grey;
+                        _petalC[i] = tone;
                     }
                     pos += dir * step;
                 }
+            }
+            if (_ownPetal && _petalMat != null && Mathf.Abs(greyMax - _greySet) > 0.0005f)
+            {
+                _greySet = greyMax;
+                _petalMat.SetFloat(GreyId, greyMax);
             }
         }
 

@@ -9,6 +9,8 @@ Shader "Gutrot/Belly"
         _Calm ("Wall or floor", Float) = 0
         _Prop ("Moving part", Float) = 0
         _Alarm ("Floor warning", Float) = 0
+        _Spike ("Painted spikes", Float) = 0
+        _Coat ("Prop surface", Float) = 0
         _Receive ("Receive shadows", Float) = 1
     }
     SubShader
@@ -21,10 +23,15 @@ Shader "Gutrot/Belly"
         TEXTURE2D(_BellyWall0); SAMPLER(sampler_BellyWall0);
         TEXTURE2D(_BellyWall2); SAMPLER(sampler_BellyWall2);
         TEXTURE2D(_Meat2); SAMPLER(sampler_Meat2);
-        float _BellyFloorOn, _BellyWallOn, _BellyMeatOn;
+        TEXTURE2D(_Bark0); SAMPLER(sampler_Bark0);
+        TEXTURE2D(_Lantern0); SAMPLER(sampler_Lantern0);
+        TEXTURE2D(_Lantern2); SAMPLER(sampler_Lantern2);
+        TEXTURE2D(_Mushroom0); SAMPLER(sampler_Mushroom0);
+        TEXTURE2D(_Mushroom2); SAMPLER(sampler_Mushroom2);
+        float _BellyFloorOn, _BellyWallOn, _BellyMeatOn, _BarkOn, _LanternOn, _MushroomOn;
         CBUFFER_START(UnityPerMaterial)
             float4 _RoomTint;
-            float _Calm, _Prop, _Alarm, _Receive;
+            float _Calm, _Prop, _Alarm, _Spike, _Coat, _Receive;
         CBUFFER_END
 
         struct A { float3 p : POSITION; float3 n : NORMAL; float4 c : COLOR; };
@@ -57,6 +64,47 @@ Shader "Gutrot/Belly"
             return Sample2(TEXTURE2D_ARGS(tex, samp), p.zy) * tw.x
                  + Sample2(TEXTURE2D_ARGS(tex, samp), p.xz) * tw.y
                  + Sample2(TEXTURE2D_ARGS(tex, samp), p.xy) * tw.z;
+        }
+
+        // _Coat: 0 bark to meat, 1 lantern, 2 mushroom. Vertex colour only tints.
+        void PropPaint(float3 w, float3 n, float3 vert, out float3 sweet, out float3 flayed)
+        {
+            float3 ws = w * 2.2;
+            float coat = _Coat;
+            if (coat > 1.5 && _MushroomOn > 0.5)
+            {
+                sweet = Tri(TEXTURE2D_ARGS(_Mushroom0, sampler_Mushroom0), ws, n);
+                flayed = Tri(TEXTURE2D_ARGS(_Mushroom2, sampler_Mushroom2), ws, n);
+            }
+            else if (coat > 0.5 && _LanternOn > 0.5)
+            {
+                sweet = Tri(TEXTURE2D_ARGS(_Lantern0, sampler_Lantern0), ws * 0.7, n);
+                flayed = Tri(TEXTURE2D_ARGS(_Lantern2, sampler_Lantern2), ws * 0.7, n);
+            }
+            else
+            {
+                sweet = _BarkOn > 0.5 ? Tri(TEXTURE2D_ARGS(_Bark0, sampler_Bark0), ws, n) : vert;
+                flayed = _BellyMeatOn > 0.5 ? Tri(TEXTURE2D_ARGS(_Meat2, sampler_Meat2), ws, n) : sweet;
+            }
+            float peak = max(vert.r, max(vert.g, vert.b));
+            float3 tint = lerp(float3(1, 1, 1), vert / max(peak, 0.08), 0.28);
+            sweet *= tint;
+            flayed *= tint;
+        }
+
+        half4 SpikeMark(float3 w, float3 n, float4 vert)
+        {
+            float3 hot = pow(float3(1.0, 0.26, 0.16), 2.2);
+            float3 meat = _BellyMeatOn > 0.5 ? Tri(TEXTURE2D_ARGS(_Meat2, sampler_Meat2), w * 3.0, n) : hot;
+            float3 bone = _BarkOn > 0.5 ? Tri(TEXTURE2D_ARGS(_Bark0, sampler_Bark0), w * 3.0, n) : meat;
+            float cover = GutCover();
+            float block = step(GutHash(floor(w * 6.0)), cover) * step(0.001, cover);
+            float tip = saturate(vert.a * 1.25 + GutWarn(vert.rgb));
+            float3 alb = lerp(lerp(bone, meat, block), hot, smoothstep(0.2, 0.75, tip));
+            float3 c = alb + hot * tip * tip;
+            float3 ink = lerp(float3(0.055, 0.085, 0.15), float3(0.22, 0.035, 0.040), saturate(_GutRot));
+            c = lerp(c, ink, saturate((1.0 - tip) * 0.45));
+            return half4(c, 1.0);
         }
         ENDHLSL
 
@@ -95,10 +143,9 @@ Shader "Gutrot/Belly"
 
             half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
             {
-                // One alarm colour, unlit, the same red the meshes were painted with.
-                if (_Alarm > 0.5) return half4(pow(float3(1.0, 0.26, 0.16), 2.2), 1.0);
-
                 float3 n = normalize(i.n) * (front ? 1.0 : -1.0);
+                // The landing ring stays one flat red. Spikes keep that hot tip and take paint.
+                if (_Alarm > 0.5) return _Spike > 0.5 ? SpikeMark(i.w, n, i.c) : half4(pow(float3(1.0, 0.26, 0.16), 2.2), 1.0);
                 Part(i.w, n);
                 float flat = step(0.62, n.y) * step(i.w.y - TransformObjectToWorld(float3(0, 0, 0)).y, 0.7);
                 float3 room = _RoomTint.rgb;
@@ -106,10 +153,10 @@ Shader "Gutrot/Belly"
                 float tex = 0.0;
                 if (_Prop > 0.5)
                 {
-                    float3 meat = _BellyMeatOn > 0.5 ? Tri(TEXTURE2D_ARGS(_Meat2, sampler_Meat2), i.w * 3.5, n) : float3(1, 1, 1);
-                    paint = i.c.rgb * lerp(float3(0.86, 0.86, 0.86), lerp(float3(1, 1, 1), meat * 1.3, 0.22), _BellyMeatOn);
-                    peeled = _BellyMeatOn > 0.5 ? meat : paint;
-                    tex = _BellyMeatOn;
+                    float3 flayed;
+                    PropPaint(i.w, n, i.c.rgb, paint, flayed);
+                    peeled = flayed;
+                    tex = 1.0;
                 }
                 else if (flat > 0.5 && _BellyFloorOn > 0.5)
                 {
@@ -135,14 +182,14 @@ Shader "Gutrot/Belly"
                     if (flat > 0.5) paint = lerp(dot(paint, float3(0.3, 0.6, 0.1)).xxx * float3(1.06, 0.98, 0.86), paint, 0.68);
                 }
 
-                // Same ragged block peel as GutSoft: two noises, a hard step, a thin lip, a dark seam.
+                // Rooms keep the ragged peel. Props swap in square blocks, and a warning red does not peel away.
                 float pf = _Prop > 0.5 ? 1.9 : flat > 0.5 ? 0.42 : 1.15;
                 float3 pp = i.w;
-                float nse = GutNoise(pp * pf) * 0.76 + GutNoise(pp * pf * 3.3 + 11.0) * 0.24;
+                float nse = _Prop > 0.5 ? GutHash(floor(pp * 4.0)) : GutNoise(pp * pf) * 0.76 + GutNoise(pp * pf * 3.3 + 11.0) * 0.24;
                 float cover = GutCover();
-                float resist = saturate(1.0 - i.c.a * 1.6) * (1.0 - GutWarn(i.c.rgb));
+                float resist = _Prop > 0.5 ? (1.0 - GutWarn(i.c.rgb)) : saturate(1.0 - i.c.a * 1.6) * (1.0 - GutWarn(i.c.rgb));
                 float peel = step(nse, cover) * step(0.001, cover) * resist * tex;
-                float band = max(fwidth(nse) * 1.7, 0.0035);
+                float band = _Prop > 0.5 ? 0.055 : max(fwidth(nse) * 1.7, 0.0035);
                 float dlt = nse - cover;
                 float lip = step(0.0, dlt) * step(dlt, band) * step(0.001, cover) * resist * tex;
                 float ink = step(0.0, -dlt) * step(-dlt, band) * step(0.001, cover) * resist * tex;
@@ -167,8 +214,16 @@ Shader "Gutrot/Belly"
                 if (calm > 0.5) c += alb * min(GutOrbLight(i.w, n), 0.5);
                 if (_Prop > 0.5)
                 {
+                    float warn = GutWarn(i.c.rgb);
+                    float rim = pow(saturate(1.0 - abs(dot(n, normalize(_WorldSpaceCameraPos - i.w)))), 1.5);
+                    float3 burn = float3(1.05, 0.24, 0.12);
+                    c = lerp(c, burn, warn * rim);
+                    c += burn * warn * rim;
                     c += GutOrbLight(i.w, n);
-                    c += i.c.rgb * i.c.a * 1.7;
+                    c += i.c.rgb * i.c.a * 0.35;
+                    float crease = saturate(length(fwidth(n)) * 2.4);
+                    float3 inkCol = lerp(float3(0.055, 0.085, 0.15), float3(0.22, 0.035, 0.040), saturate(_GutRot));
+                    c = lerp(c, inkCol, crease);
                 }
                 return half4(c, 1.0);
             }

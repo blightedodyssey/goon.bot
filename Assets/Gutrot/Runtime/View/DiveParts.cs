@@ -103,10 +103,14 @@ namespace Gutrot
             v.At = Make(p.Kind.ToString(), _parent, v.Cold, body, p.Kind != PartKind.Pool);
             v.Body = v.At.GetComponent<MeshFilter>();
             v.Skin = v.At.GetComponent<MeshRenderer>();
+            var coat = new MaterialPropertyBlock();
+            coat.SetFloat("_Coat", CoatOf(p.Kind));
+            v.Skin.SetPropertyBlock(coat);
             Mesh mark = p.Kind == PartKind.Jaw || p.Kind == PartKind.Bell || p.Kind == PartKind.Fizz ? DiveShapes.Disc() : p.Kind == PartKind.Stone ? DiveShapes.Wedge() : p.Kind == PartKind.Tooth || p.Kind == PartKind.Fang || p.Kind == PartKind.Arm ? DiveShapes.Lane() : p.Kind == PartKind.Drop ? DiveShapes.Part(PartKind.Wave) : null;
+            bool spikes = mark == DiveShapes.Lane() || mark == DiveShapes.Wedge();
             if (mark != null)
             {
-                v.Mark = Make("Mark", _parent, mark, alarm, false);
+                v.Mark = Make("Mark", _parent, mark, spikes && Look.Spike != null ? Look.Spike : alarm, false);
                 v.MarkRend = v.Mark.GetComponent<MeshRenderer>();
             }
             if (p.Edible || p.Kind == PartKind.Jaw || p.Kind == PartKind.Fang || p.Kind == PartKind.Lamp)
@@ -126,7 +130,7 @@ namespace Gutrot
         {
             switch (kind)
             {
-                case PartKind.Arm: return "grabber";
+                case PartKind.Grub: return "glowgrub";
                 case PartKind.Tooth:
                 case PartKind.Fang: return "oldtooth";
                 case PartKind.Drop: return "olddrop";
@@ -144,6 +148,20 @@ namespace Gutrot
                 case PartKind.Maw: return 2;
                 case PartKind.Lamp: return 3;
                 default: return 0;
+            }
+        }
+
+        /// <summary>0 bark to meat, 1 lantern bulbs, 2 mushroom. The grabber stays a mesh, so it is bark.</summary>
+        static float CoatOf(PartKind kind)
+        {
+            switch (kind)
+            {
+                case PartKind.Lamp:
+                case PartKind.Ember:
+                case PartKind.Mote: return 1f;
+                case PartKind.Cap:
+                case PartKind.Puff: return 2f;
+                default: return 0f;
             }
         }
 
@@ -252,9 +270,9 @@ namespace Gutrot
         void ShowPicture(View v, DivePart p, Vector3 at, Vector3 size, bool visible, RoomRule rule)
         {
             if (v.Picture == null) return;
-            if (p.Kind == PartKind.Arm) { ShowArm(v, p, at, visible); return; }
             int pose = PicturePose(v, p, rule);
-            if (v.Pose != pose)
+            // Grubs keep glowgrub_0/_1/_2 so the card peels with _GutRot and tears while it moves.
+            if (p.Kind != PartKind.Grub && v.Pose != pose)
             {
                 v.Pose = pose;
                 int i = OldIndex(p.Kind);
@@ -284,27 +302,6 @@ namespace Gutrot
                 if (p.Reach > 0.01f) return 1;
             }
             return 0;
-        }
-
-        /// <summary>The rib stays the length of the mesh. The picture's long side is that length, and it swaps when the arm snaps out.</summary>
-        void ShowArm(View v, DivePart p, Vector3 at, bool visible)
-        {
-            int pose = p.Reach > 0.5f ? 1 : 0;
-            if (v.Pose != pose)
-            {
-                v.Pose = pose;
-                v.Picture.Pose(pose == 1 ? "grabber_1" : "grabber_0", "grabber_2");
-            }
-            v.Picture.gameObject.SetActive(visible);
-            if (!visible) return;
-            float show = Mathf.Max(0.12f, v.Show);
-            float z0 = 0.6f * show, z1 = (DivePlan.Border - 0.1f) * show, len = Mathf.Max(0.05f, z1 - z0);
-            float aspect = v.Picture.Width / Mathf.Max(0.05f, v.Picture.Height);
-            float thick = Mathf.Min(aspect >= 1f ? len / aspect : len * aspect, 1.5f);
-            Vector3 facing = p.Facing.sqrMagnitude > 0.01f ? p.Facing : Vector3.forward;
-            v.Picture.transform.localPosition = new Vector3(at.x, 0.02f, at.z) + facing * ((z0 + z1) * 0.5f);
-            v.Picture.transform.localRotation = Quaternion.LookRotation(facing) * Quaternion.Euler(0f, -90f, 0f);
-            v.Picture.transform.localScale = new Vector3(len, thick, 1f);
         }
 
         void Trail(Transform t, bool live, float dt, float size, Color a, Color b, ref Vector3 prev, ref bool ready)

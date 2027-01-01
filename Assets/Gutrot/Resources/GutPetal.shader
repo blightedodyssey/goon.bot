@@ -15,6 +15,7 @@ Shader "Gutrot/Petal"
         _Pull ("Pull (xy card dir, z amount)", Vector) = (0, 0, 0, 0)
         _Turn ("Turn (flayed from edge)", Float) = 0
         _Light ("Light", Float) = 0
+        _Grey ("Grey (wilted petal)", Float) = 0
     }
     SubShader
     {
@@ -51,6 +52,11 @@ Shader "Gutrot/Petal"
                 float a = saturate(i.c.a);
                 float3 tint = i.c.rgb;
                 col.rgb = (tex * tint * (1.0 - a) + lum * tint * 2.0 * a) * CardGrade(saturate(_GutRot));
+                if (_Grey > 0.001)
+                {
+                    float g = dot(col.rgb, float3(0.30, 0.50, 0.20));
+                    col.rgb = lerp(col.rgb, g.xxx * 0.72 + float3(0.045, 0.045, 0.052), saturate(_Grey));
+                }
                 col.rgb = CardFog(col.rgb, i.w);
                 return half4(col.rgb, col.a);
             }

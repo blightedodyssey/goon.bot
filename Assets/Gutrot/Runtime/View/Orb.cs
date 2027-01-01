@@ -9,6 +9,8 @@ namespace Gutrot
         sealed class Falling { public Transform At; public Meal Meal; public Vector3 From; public Room Room; public float Clock, Size; public FoodKind Kind; public bool Landed; }
 
         const float FallTime = 0.42f;
+        static readonly int HungerId = Shader.PropertyToID("_GutHunger"), EmptyId = Shader.PropertyToID("_GutEmpty"),
+                            ReliefId = Shader.PropertyToID("_GutRelief"), MouthId = Shader.PropertyToID("_GutMouth");
 
         public BellyView Belly => _belly;
         public BellyMap Map { get; private set; }
@@ -50,6 +52,9 @@ namespace Gutrot
         float _bulk = Growth.StartBulk, _hover, _hoverSpeed, _stretch = 1f, _stretchSpeed, _bulge = 2f, _spitPulse, _spitWait, _spitWish, _glow, _strain, _jelly;
         Vector3 _lastVelocity;
         Meal _rammed;
+        // Hunger seen through the glass: smoothed empty darkness, and the warm meal relief wave.
+        float _lastFull = 1f, _emptyVis, _reliefClock = -1f;
+        Vector3 _reliefDir = Vector3.forward;
 
         public float TopSpeed => 5.6f * Mathf.Sqrt(Radius / Growth.StartRadius) * Powers.Speed;
         /// <summary>Meals that were not in you before. Spitting one out and eating it again is not a meal.</summary>
@@ -101,6 +106,7 @@ namespace Gutrot
         {
             HasBurst = true;
             Velocity = Vector3.zero;
+            ClearMood();
             Smear.Untrack(transform);
             _belly.Scatter(Radius);
             _skin.gameObject.SetActive(false);
@@ -183,27 +189,44 @@ namespace Gutrot
             Place(Position);
         }
 
+        /// <summary>Something in there wants you. A thud, a flush of light, and the glass shivers.</summary>
+        public void Stir()
+        {
+            if (HasBurst) return;
+            _jelly = Mathf.Max(_jelly, 0.13f);
+            _glow = 1f;
+            _skin.Cave(-0.7f);
+            Sfx.Gulp(Radius * 2.2f, 0.7f);
+        }
+
         /// <summary>The belly takes its last meal, the way a spit does, and you shrink by the bulk that size is worth.</summary>
         public void Gnaw()
         {
             if (HasBurst || Map.Meals == 0) return;
-            TakeBack();
+            TakeBack(true);
             _jelly = 0.16f;
             _stretchSpeed -= 8f;
+            _skin.Cave(1f);
         }
 
         /// <summary>The belly takes a petal when three meals are all it will leave you.</summary>
         public void Wilt()
         {
             if (HasBurst) return;
-            _skin.Shed();
+            _skin.Wilt();
             _jelly = 0.12f;
         }
 
-        Morsel TakeBack()
+        Morsel TakeBack(bool gnaw = false)
         {
             Map.TryTakeLast(out Morsel food, out Room room, out bool gone, out Room neighbour);
-            if (gone) _belly.Remove(room); else _belly.Show(room, 0f);
+            if (gnaw)
+            {
+                if (!gone) _belly.Show(room, 0f);
+                _belly.Gnaw(room, gone);
+            }
+            else if (gone) _belly.Remove(room);
+            else _belly.Show(room, 0f);
             _belly.Redraw(neighbour);
             _bulk = Mathf.Max(Growth.StartBulk, _bulk - Growth.BulkFrom(food.Size));
             return food;
@@ -221,6 +244,7 @@ namespace Gutrot
             _skin.Build();
             _belly = new GameObject("Belly").AddComponent<BellyView>();
             _belly.transform.SetParent(transform, false);
+            _belly.Player = true;
             _belly.Build(Map);
 
             // The seedling from the concept pictures: one small survivor holding on to your outside.
@@ -610,6 +634,55 @@ namespace Gutrot
             }
         }
 
+        void Mood(float dt)
+        {
+            float hungry = Mathf.Clamp01(1f - Fullness / Hunger.WarnAt);
+            if (Fullness <= 0f) _emptyVis = Mathf.MoveTowards(_emptyVis, 1f, dt / 2.2f);
+            else _emptyVis = Mathf.MoveTowards(_emptyVis, 0f, dt / 0.3f);
+            if (Fullness > _lastFull + 1e-4f && _lastFull < Hunger.WarnAt)
+            {
+                _reliefClock = 0f;
+                Vector3 f = new Vector3(Face.x, 0f, Face.z);
+                _reliefDir = f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.forward;
+            }
+            _lastFull = Fullness;
+            float front = 0f, glow = 0f;
+            if (_reliefClock >= 0f)
+            {
+                _reliefClock += dt;
+                front = Mathf.Clamp01(_reliefClock / 0.5f);
+                glow = _reliefClock < 0.5f ? Mathf.SmoothStep(0f, 1f, front)
+                    : 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((_reliefClock - 0.5f) / 0.7f));
+                if (_reliefClock >= 1.2f) { _reliefClock = -1f; front = 0f; glow = 0f; }
+            }
+            Vector3 mouth = Position + _reliefDir * Radius;
+            Shader.SetGlobalFloat(HungerId, hungry);
+            Shader.SetGlobalFloat(EmptyId, _emptyVis);
+            Shader.SetGlobalVector(ReliefId, new Vector4(front, glow, 0f, 0f));
+            Shader.SetGlobalVector(MouthId, new Vector4(mouth.x, mouth.y, mouth.z, 0f));
+            _skin.Hollow = _emptyVis;
+            _belly.Hunger = hungry;
+            _belly.ReliefFront = front;
+            _belly.ReliefGlow = glow;
+            _belly.ReliefMouth = mouth;
+        }
+
+        void ClearMood()
+        {
+            _emptyVis = 0f;
+            _reliefClock = -1f;
+            _lastFull = 1f;
+            Shader.SetGlobalFloat(HungerId, 0f);
+            Shader.SetGlobalFloat(EmptyId, 0f);
+            Shader.SetGlobalVector(ReliefId, Vector4.zero);
+            Shader.SetGlobalVector(MouthId, new Vector4(Position.x, Position.y, Position.z, 0f));
+            _skin.Hollow = 0f;
+            _belly.Hunger = 0f;
+            _belly.ReliefFront = 0f;
+            _belly.ReliefGlow = 0f;
+            _belly.ReliefMouth = Position;
+        }
+
         void Draw(float dt, float peek)
         {
             Radius = Mathf.Lerp(Radius, Growth.Radius(_bulk), 1f - Mathf.Exp(-6f * dt));
@@ -620,6 +693,7 @@ namespace Gutrot
             _bulge += dt / 0.4f;
             _spitPulse = Mathf.Max(0f, _spitPulse - dt * 6f);
             _glow = Mathf.Max(0f, _glow - dt * 1.6f);
+            Mood(dt);
 
             _beads ??= new Beads(transform);
             _beads.Tick(Powers, Radius, 1f - peek * 0.4f);

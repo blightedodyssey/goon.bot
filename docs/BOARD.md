@@ -1,9 +1,9 @@
 # Bottleneck board
 
-**The one thing limiting us now:** length. A bot that never gets lost or dies needed about 11 minutes after the
-opening in slice 8. With the boss fights and newcomers it needs about 19. The aim is an hour for a person, and
-only a person playing can tell us how close that is.
-**So the next effort goes to:** [slice 14, something bigger](SLICE14_BRIEF.md): beasts that swallow you.
+**The one thing limiting us now:** it is not fun yet. First live test (look-2): the look passes, but the belly is
+lifeless, its rooms are all alike, and swallowing has no depth.
+**So the next effort goes to:** one large belly room where everything flows, grows, burns and reacts, and a new
+generator for the whole belly. Then depth for swallow and spit, then a living meadow. Length waits behind fun.
 
 | Ready to test | Sheet | Run |
 |---|---|---|
@@ -23,7 +23,7 @@ only a person playing can tell us how close that is.
 |---|---|
 | New creatures and rooms | Settings menu (written, parked), music, polish |
 
-**Not now:** menus, saving, settings, music, final art, Windows packaging, trailer.
+**Not now:** giant beasts ([slice 14](SLICE14_BRIEF.md)), menus, saving, settings, music, final art, Windows packaging, trailer.
 
 **Rule:** building goes on while tests wait. Every slice keeps a build that runs, its own
 sheet and a seed. A "no" on any sheet goes to the front of the line.

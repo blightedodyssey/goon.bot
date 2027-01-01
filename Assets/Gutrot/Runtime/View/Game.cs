@@ -43,6 +43,7 @@ namespace Gutrot
         float _told;
         Power _gained;
         float _freeze, _finale = -1f, _moved;
+        float _knock;
         bool _paused, _peeked, _held, _fresh;
         int _seed, _slice;
         int _width;
@@ -203,6 +204,7 @@ namespace Gutrot
                 _orb.Fullness = _hunger.Level;
                 _orb.Gnawing = _hunger.Gnawing;
                 _orb.Tick(dt, want, _eye.Yaw, _eye.Peek);
+                Knock(dt);
                 // Swallowing still counts while you look inside. The clock does not.
                 FeedHunger(_prelude != null || _finale >= 0f || _eye.Peek > 0f || _finish != null && _finish.Done ? 0f : dt);
                 if (_prelude != null) _prelude.Tick(dt, real, want);
@@ -241,6 +243,23 @@ namespace Gutrot
             }
             _orb.Fullness = _hunger.Level;
             _orb.Gnawing = _hunger.Gnawing;
+        }
+
+        /// <summary>Nobody finds the way down by reading. Until you have been inside once, your belly knocks.</summary>
+        bool Called => _slice > 1 && _dives == 0 && _prelude == null && _finale < 0f && _orb.Map.Rooms.Count >= DiveRooms;
+
+        void Knock(float dt)
+        {
+            if (!Called || (_knock -= dt) > 0f) return;
+            _knock = 2.4f;
+            _orb.Stir();
+        }
+
+        string Way(Vector3 to)
+        {
+            Vector3 d = to - _orb.Position;
+            float a = Mathf.DeltaAngle(_eye.Yaw, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg);
+            return Mathf.Abs(a) < 35f ? "straight ahead" : Mathf.Abs(a) > 130f ? "behind you" : a < 0f ? "to your left" : "to your right";
         }
 
         /// <summary>A belly you have beaten is the same belly until you eat more.</summary>
@@ -373,12 +392,12 @@ namespace Gutrot
             else if (_life.Evening == 0 && _moved < 1.2f) hint = Hands.Pad ? "LEFT STICK to drift  ·  RIGHT STICK to look" : "W A S D to drift  ·  mouse to look";
             else if (_life.Evening == 0 && _orb.Swallowed < 3) hint = Hands.Pad ? "hold RIGHT TRIGGER to turn inside out" : "hold LEFT MOUSE to turn inside out";
             else if (_meadow.Turned == 1 && _orb.Bites < 2 && Hunted()) hint = (Hands.Pad ? "LEFT TRIGGER" : "RIGHT MOUSE") + " to spit at it  ·  then swallow it while it is limp";
+            else if (Called && _eye.Peek < 0.5f) hint = Hands.Pad ? "something is moving inside you  ·  hold LEFT BUMPER" : "something is moving inside you  ·  hold TAB";
+            else if (bigEnough && _eye.Peek < 0.5f) hint = $"{_evening.Goal} fits now  ·  {Way(_meadow.Goal.Position)}" + (_evening.Tough > 0 ? ", and it will fight" : "");
             else if (_orb.Map.Rooms.Count > 4 && !_peeked) hint = Hands.Pad ? "hold LEFT BUMPER to look inside yourself" : "hold TAB to look inside yourself";
             else if (_eye.Peek > 0.5f && Digesting) hint = "still digesting  ·  eat more before you go back down";
-            else if (_eye.Peek > 0.5f && _slice > 1 && _orb.Map.Rooms.Count >= DiveRooms) hint = Hands.Pad ? "RIGHT TRIGGER to fall in" : "LEFT MOUSE to fall in";
-            else if (_slice > 1 && _dives == 0 && _orb.Map.Rooms.Count > 11) hint = "there is a way down into yourself";
+            else if (_eye.Peek > 0.5f && _slice > 1 && _orb.Map.Rooms.Count >= DiveRooms) hint = Hands.Pad ? "RIGHT TRIGGER to fall in and find it" : "LEFT MOUSE to fall in and find it";
             else if (_orb.Spat == 0 && _orb.Swallowed > 8 || _orb.PodsOpened == 0 && NearPod()) hint = (Hands.Pad ? "LEFT TRIGGER" : "RIGHT MOUSE") + " to spit your last meal  ·  sealed pods burst";
-            else if (bigEnough) hint = _evening.Tough > 0 ? $"{_evening.Goal} fits now  ·  but it will fight" : $"{_evening.Goal} fits now";
 
             BossRule boss = _dive != null ? _dive.Boss : null;
             _hud.Bar(boss != null ? _evening.Goal : null);

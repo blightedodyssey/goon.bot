@@ -14,6 +14,7 @@ Shader "Gutrot/Flat"
         _Pull ("Pull (xy card dir, z amount)", Vector) = (0, 0, 0, 0)
         _Turn ("Turn (flayed from edge)", Float) = 0
         _Light ("Light", Float) = 0
+        _Grey ("Grey (wilted petal)", Float) = 0
     }
     SubShader
     {

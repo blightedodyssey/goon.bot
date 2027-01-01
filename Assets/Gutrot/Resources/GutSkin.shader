@@ -9,6 +9,7 @@ Shader "Gutrot/Skin"
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
         _ZWrite ("ZWrite", Float) = 0
         _Crack ("Crack (below 0 follows rot)", Float) = -1
+        _GutHollow ("Hollow darkness from the rim", Float) = 0
     }
     SubShader
     {
@@ -23,7 +24,7 @@ Shader "Gutrot/Skin"
             #include "Common.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Skin, _Flesh;
-                float _Side, _Cull, _ZWrite, _Crack;
+                float _Side, _Cull, _ZWrite, _Crack, _GutHollow;
             CBUFFER_END
             struct A { float3 p : POSITION; float3 n : NORMAL; float4 c : COLOR; };
             struct V { float4 p : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float4 c : COLOR; float3 o : TEXCOORD2; };
@@ -78,6 +79,15 @@ Shader "Gutrot/Skin"
                 float crack = step(1 - 0.05 * wide, line1);
                 s = lerp(s, lerp(float3(0.75, 0.035, 0.02), float3(2.2, 0.75, 0.25), step(1 - 0.016 * wide, line1)), crack);
                 a = max(a, crack);
+                // Empty: darkness closes in from the glass rim towards the town.
+                if (_GutHollow > 0.001)
+                {
+                    float he = 1.0 - _GutHollow * 0.84;
+                    float ragged = (GutNoise(i.o * 4.0 + 7.0) - 0.5) * 0.12;
+                    float hollow = smoothstep(he - 0.05, he + 0.05, edge + ragged);
+                    s = lerp(s, float3(0.008, 0.003, 0.014), hollow);
+                    a = max(a, hollow * 0.97);
+                }
                 a = lerp(a, a * 0.4, _GutPeek);
                 return half4(s + step(0.18, spec) * 0.9, saturate(a + step(0.18, spec) * 0.9));
             }

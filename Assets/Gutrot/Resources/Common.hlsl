@@ -16,6 +16,12 @@ float4 _GutBody;     // xyz the orb you steer, w 1 while you are inside the bell
 float  _GutPeek;
 float  _GutRot;      // 0 late morning, 1 flayed
 
+// Set once per frame from Orb.cs: how the player's own belly is being eaten.
+float  _GutHunger;   // 0..1 the town dims and its lights go out
+float  _GutEmpty;    // 0..1 red cracks and darkness creep over the town
+float4 _GutRelief;   // x wave front 0..1, y warm glow 0..1, zw unused
+float4 _GutMouth;    // xyz world point the warm light floods from
+
 float3 GutAmbient(float3 n)
 {
     return n.y > 0 ? lerp(_GutSkyMid.rgb, _GutSkyTop.rgb, n.y) : lerp(_GutSkyMid.rgb, _GutSkyLow.rgb, -n.y);

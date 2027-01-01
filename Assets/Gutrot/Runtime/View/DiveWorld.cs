@@ -51,6 +51,12 @@ namespace Gutrot
             _body = new DiveBody(transform, map, powers, DiveSteer.Turn(cameraYaw, 0f, 1f));
             _heart = DiveParts.Make("Heart", transform, DiveShapes.Heart(), Look.Inside, false);
             _lamps = DiveParts.Make("Lamps", transform, DiveShapes.Lamps(), Look.Actor != null ? Look.Actor : Look.Inside, false);
+            if (Look.Actor != null)
+            {
+                var bulbs = new MaterialPropertyBlock();
+                bulbs.SetFloat("_Coat", 1f);
+                _lamps.GetComponent<MeshRenderer>().SetPropertyBlock(bulbs);
+            }
             _heart.gameObject.SetActive(false);
             _lamps.gameObject.SetActive(false);
             HangHeart();

@@ -11,9 +11,10 @@ namespace Gutrot
 
         struct Bit
         {
-            public Vector3 P, V;
+            public Vector3 P, V, From, To;
             public float Age, Life, Size, Seed, Wave;
             public Color A, B;
+            public bool Suck;
         }
 
         [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -75,15 +76,33 @@ namespace Gutrot
             if (_rend != null && _rend.sharedMaterial != null) Destroy(_rend.sharedMaterial);
         }
 
+        int Slot()
+        {
+            if (_bitN < Pool) return _bitN++;
+            int i = _next;
+            _next = (_next + 1) % Pool;
+            return i;
+        }
+
         public void Spawn(Vector3 at, Vector3 velocity, float size, float life, Color a, Color b)
         {
             if (_bits == null) return;
-            int i;
-            if (_bitN < Pool) i = _bitN++;
-            else { i = _next; _next = (_next + 1) % Pool; }
+            int i = Slot();
             _bits[i] = new Bit
             {
                 P = at, V = velocity, Life = life, Size = Mathf.Max(0.01f, size),
+                Seed = Random.value, Wave = Random.value * 6.2832f, A = a, B = b
+            };
+        }
+
+        /// <summary>A block that travels from its start to a point and vanishes there, for a room torn out of the belly.</summary>
+        public void SpawnSuck(Vector3 at, Vector3 to, float size, float life, Color a, Color b)
+        {
+            if (_bits == null) return;
+            int i = Slot();
+            _bits[i] = new Bit
+            {
+                P = at, From = at, To = to, Suck = true, Life = life, Size = Mathf.Max(0.01f, size),
                 Seed = Random.value, Wave = Random.value * 6.2832f, A = a, B = b
             };
         }
@@ -99,8 +118,16 @@ namespace Gutrot
                 Bit b = _bits[i];
                 b.Age += dt;
                 if (b.Age >= b.Life) { _bits[i] = _bits[--_bitN]; continue; }
-                b.V.y -= gravity * dt;
-                b.P += b.V * dt;
+                if (b.Suck)
+                {
+                    float u = Mathf.Clamp01(b.Age / b.Life);
+                    b.P = b.From + (b.To - b.From) * (u * u);
+                }
+                else
+                {
+                    b.V.y -= gravity * dt;
+                    b.P += b.V * dt;
+                }
                 _bits[i] = b;
                 i++;
             }
