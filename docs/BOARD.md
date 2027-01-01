@@ -3,11 +3,11 @@
 **The one thing limiting us now:** length. A bot that never gets lost or dies needed about 11 minutes after the
 opening in slice 8. With the boss fights and newcomers it needs about 19. The aim is an hour for a person, and
 only a person playing can tell us how close that is.
-**So the next effort goes to:** more things worth doing in each evening, until the first live test says otherwise.
+**So the next effort goes to:** [slice 14, something bigger](SLICE14_BRIEF.md): beasts that swallow you.
 
 | Ready to test | Sheet | Run |
 |---|---|---|
-| **Start here: the whole game** | [PLAYTEST8.md](PLAYTEST8.md) | `tools/play.sh slice-8` |
+| **Start here: the whole game, painted** | [PLAYTEST8.md](PLAYTEST8.md) | `tools/play.sh look-2` |
 | Slice 1: swallow and spit | [PLAYTEST.md](PLAYTEST.md) | `tools/play.sh slice-2 -slice 1 -seed 5` |
 | Slice 2: the dive | [PLAYTEST2.md](PLAYTEST2.md) | `tools/play.sh slice-2 -seed 7` |
 | Slice 3: powers | [PLAYTEST3.md](PLAYTEST3.md) | `tools/play.sh slice-3 -seed 21` |
