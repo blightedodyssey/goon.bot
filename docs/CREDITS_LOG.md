@@ -20,6 +20,7 @@ Kept up to date with every commit, because the jam requires disclosure.
 | 2027-01-01 | Grok image tools (xAI) | The man's 26 painted moves, front and back (`Resources/Paint/man_*`), cut by our own `tools/strips.py` |
 | 2027-01-01 | Grok Build, Grok 4.7 (xAI) | First versions of his moves, weapons and Tooth's fight; grey models of five rooms |
 | 2027-01-01 | DeepSeek V4.1 Flash via OpenCode | Visual fixes of the dungeon, grey test room, wiring of the painted moves |
+| 2027-01-01 | Google Gemini (Antigravity) | Orchestration, GitHub Actions Unity 6000.7 cloud build workflow (`unity-build.yml`) |
 
 ## Assets
 

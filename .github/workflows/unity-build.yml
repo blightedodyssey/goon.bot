@@ -33,6 +33,7 @@ jobs:
         with:
           projectPath: ${{ env.PROJECT_PATH }}
           unityVersion: ${{ env.UNITY_VERSION }}
+          containerRegistryImageVersion: '4'
           testMode: editmode
           artifactsPath: test-results
           githubToken: ${{ secrets.GITHUB_TOKEN }}
@@ -72,6 +73,7 @@ jobs:
         with:
           projectPath: ${{ env.PROJECT_PATH }}
           unityVersion: ${{ env.UNITY_VERSION }}
+          containerRegistryImageVersion: '4'
           targetPlatform: ${{ matrix.platform }}
           buildName: Gutrot
           buildsPath: builds
