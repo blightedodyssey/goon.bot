@@ -140,6 +140,8 @@ namespace Gutrot
         public static void Sting() => Say(_sting, 0.9f, 1f, 0f);
         /// <summary>One clear note for each bell in a room, far enough apart to tell them by ear.</summary>
         public static void Bell(int which) => Say(_notes[new[] { 0, 2, 3, 5 }[which % 4]], 0.75f, which == 3 ? 2f : 1f, 0f);
+        /// <summary>Something small is trying not to laugh. The closer, the louder.</summary>
+        public static void Giggle(float far) { Say(_open, Mathf.Lerp(0.8f, 0.06f, far / 22f), 2.1f, 0.03f); Say(_chomp, Mathf.Lerp(0.5f, 0.04f, far / 22f), 2.6f, 0.03f); }
         public static void Tick(float how) => Say(_bump, 0.35f, 1.6f + how * 1.6f, 0f);
         public static void Land(FoodKind kind, int rooms) => Say(_notes[(int)kind % _notes.Length], 0.4f, rooms % 8 == 0 ? 2f : 1f, 0.004f);
 

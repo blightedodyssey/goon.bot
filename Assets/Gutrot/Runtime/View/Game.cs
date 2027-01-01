@@ -12,13 +12,15 @@ namespace Gutrot
         static Game _it;
         static int _nextSeed;
         /// <summary>What goes with you through a burst.</summary>
-        sealed class Life { public float Radius; public Power[] Kept = new Power[0]; public int Won, Bursts, Evening; public float Clock; }
+        sealed class Life { public float Radius; public Power[] Kept = new Power[0]; public int Won, Bursts, Evening; public float Clock; public int[] Litter = new int[4]; }
         static Life _carry;
         Life _life;
         float _burst = -1f, _born;
         Prelude _prelude;
         Sky _sky;
         Finish _finish;
+        Litter _litter;
+        int _mates;
         Evening _evening;
         static bool _storyTold, _fadeIn;
 
@@ -58,7 +60,7 @@ namespace Gutrot
             if (old != null)
             {
                 _nextSeed = old.Seed;
-                if (old.Eaten.Length == 0) { _carry = new Life { Radius = old.Base, Kept = old.Powers, Won = old.Won, Bursts = old.Bursts, Evening = old.Evening, Clock = old.Clock }; old = null; }
+                if (old.Eaten.Length == 0) { _carry = new Life { Radius = old.Base, Kept = old.Powers, Won = old.Won, Bursts = old.Bursts, Evening = old.Evening, Clock = old.Clock, Litter = old.Litter }; old = null; }
                 _back = 4f;
                 _storyTold = true;
             }
@@ -76,7 +78,7 @@ namespace Gutrot
             if (old != null)
             {
                 fresh = false;
-                _life = new Life { Radius = old.Base, Won = old.Won, Bursts = old.Bursts, Evening = old.Evening, Clock = old.Clock };
+                _life = new Life { Radius = old.Base, Won = old.Won, Bursts = old.Bursts, Evening = old.Evening, Clock = old.Clock, Litter = old.Litter };
                 _dives = old.Dives;
                 _fedAt = -old.Since;
             }
@@ -111,6 +113,13 @@ namespace Gutrot
             _eye.Build(cam, _orb.Position);
             if (prelude) _eye.Back = 3.4f;
             if (_evening.Kin) { _finish = new GameObject("Finish").AddComponent<Finish>(); _finish.Build(_orb, _meadow, _eye, _evening, seed); }
+            if (_slice > 11 && !prelude)
+            {
+                _mates = (int)Arg("-mates", 1f);
+                _litter = new GameObject("Litter").AddComponent<Litter>();
+                _litter.Build(_orb, _meadow, _life.Evening, _life.Litter, seed);
+                _litter.Decided = Decided;
+            }
             _hud = new GameObject("Hud").AddComponent<Hud>();
             _hud.Build(seed, _evening.Goal);
 
@@ -136,6 +145,7 @@ namespace Gutrot
         {
             float real = Mathf.Min(Time.unscaledDeltaTime, 1f / 20f);
             Intent want = _pilot == null ? Hands.Read() : _dive != null ? _dive.Think(real) : _prelude != null ? _prelude.Think(_eye, real) : _finish != null && _finish.Ready ? _finish.Think(_eye, real) : _pilot.Think(_orb, _meadow, _eye, real);
+            if (_pilot != null && _litter != null && _mates > 0 && _dive == null && _finale < 0f && (_finish == null || !_finish.Ready)) want = _litter.Think(want, _eye, real, _mates);
 
             bool resting = _paused;
             if (want.Pause) SetPaused(!_paused);
@@ -167,6 +177,7 @@ namespace Gutrot
             if (finale && _dive == null && (_finale < 6f || !Last)) { want = new Intent { Look = want.Look, Peek = _finale > 0.5f }; }
             if (_finale > 11f && !Last) { Onward(); return; }
 
+            if (_finish != null) { _finish.Kept = Count(Fate.Kept); _finish.Eaten = Count(Fate.Eaten); }
             if (_finish != null && _finish.Still) want = new Intent { Look = want.Look };
             if (!_paused) _life.Clock += real;
 
@@ -177,7 +188,7 @@ namespace Gutrot
             float dt = real * speed;
 
             if (!_paused && _dive != null) TickDive(real, dt, want);
-            else if (!_paused && CanDive && want.Swallow && _fresh)
+            else if (!_paused && CanDive && want.Peek && want.Swallow && _fresh)
             {
                 _dive = Dive.Begin(_cam, _orb, _orb.Belly, _eye.Yaw, _seed * 31 + ++_dives, _won / 2 + _life.Evening);
             }
@@ -188,6 +199,11 @@ namespace Gutrot
                 _orb.Tick(dt, want, _eye.Yaw, _eye.Peek);
                 if (_prelude != null) _prelude.Tick(dt, real, want);
                 if (_finish != null) { _finish.Tick(dt, want, Score()); _eye.Back = Mathf.MoveTowards(_eye.Back, _finish.Done && _finish.Still ? 2.5f : 0f, real); }
+                if (_litter != null)
+                {
+                    _litter.Lit(_sky == null || !_evening.Lamp || _sky.Bright);
+                    _litter.Tick(dt, want, _orb.Map.Rooms.Count, !_evening.Lamp || _sky != null && _sky.Bright, _finale < 0f && _eye.Peek < 0.4f);
+                }
                 _meadow.Menace = _slice < 4 || _prelude != null || _finish != null && _finish.Done || _finale >= 0f || _orb.Map.Rooms.Count < HuntRooms && _dives == 0 ? 0 : _evening.Hunters + (_orb.Radius > 1.3f ? 1 : 0);
                 // A look inside is safe for a moment, not a place to hide.
                 _looked = Mathf.Clamp(_looked + (_eye.Peek > 0.4f ? real : -0.5f * real), 0f, SafeLook + 1f);
@@ -239,6 +255,7 @@ namespace Gutrot
             _saveIn = 20f;
             if (_save == null || _ended || _prelude != null || _dive != null || _finale >= 0f || _burst >= 0f || _orb.HasBurst || _orb.Map.Meals == 0 || _finish != null && _finish.Done) return;
             var s = new SaveFile { Evening = _life.Evening, Won = _won, Bursts = _life.Bursts, Dives = _dives, Clock = _life.Clock, Base = _life.Radius, Radius = _orb.Radius, Seed = _seed, Since = Mathf.Clamp(_orb.Fresh - _fedAt, 0, 1000) };
+            s.Litter = _life.Litter;
             s.Powers = System.Linq.Enumerable.ToArray(_orb.Powers.Held);
             s.Eaten = _orb.Map.Eaten;
             s.Write(_save);
@@ -247,7 +264,7 @@ namespace Gutrot
         /// <summary>The next life starts in a world nobody has seen yet.</summary>
         void Save(Life l)
         {
-            if (_save != null) new SaveFile { Evening = l.Evening, Won = l.Won, Bursts = l.Bursts, Clock = l.Clock, Base = l.Radius, Radius = l.Radius, Powers = l.Kept }.Write(_save);
+            if (_save != null) new SaveFile { Evening = l.Evening, Won = l.Won, Bursts = l.Bursts, Clock = l.Clock, Base = l.Radius, Radius = l.Radius, Powers = l.Kept, Litter = l.Litter }.Write(_save);
         }
 
         /// <summary>Since slice 9 an old one is not beaten when it is swallowed.</summary>
@@ -274,9 +291,24 @@ namespace Gutrot
             _dive = null;
         }
 
+        /// <summary>Kept or eaten. Either way the world remembers it.</summary>
+        void Decided(int which, Fate fate)
+        {
+            _life.Litter[which] = (int)fate;
+            if (fate == Fate.Eaten)
+            {
+                _orb.Feed();
+                _gained = _orb.Digest(new Power(_evening.Kind, Tier.Hallowed));
+                _told = 4.5f;
+            }
+            Save();
+        }
+
+        int Count(Fate fate) { int n = 0; foreach (int f in _life.Litter) if (f == (int)fate) n++; return n; }
+
         bool Last => _life.Evening == Evening.All.Length - 1 || _slice < 6;
 
-        Life Next() => new Life { Radius = Growth.StartRadius * 1.1f, Kept = System.Linq.Enumerable.ToArray(_orb.Powers.Held), Won = _won, Bursts = _life.Bursts, Clock = _life.Clock, Evening = _life.Evening + 1 };
+        Life Next() => new Life { Radius = Growth.StartRadius * 1.1f, Kept = System.Linq.Enumerable.ToArray(_orb.Powers.Held), Won = _won, Bursts = _life.Bursts, Clock = _life.Clock, Evening = _life.Evening + 1, Litter = _life.Litter };
 
         /// <summary>The old one is eaten. The world you ate becomes the ground of the next one, and you are small on it.</summary>
         void Onward()
@@ -287,7 +319,7 @@ namespace Gutrot
             Restart();
         }
 
-        string Score() => $"{Mathf.CeilToInt(_life.Clock / 60f)} min  ·  burst {_life.Bursts} times  ·  {_won} hearts";
+        string Score() => $"{Mathf.CeilToInt(_life.Clock / 60f)} min  ·  burst {_life.Bursts} times  ·  {_won} hearts{(_slice > 11 ? $"  ·  {Count(Fate.Kept)} of 4 came with you" : "")}";
 
         void DrawHud(float real)
         {
@@ -304,12 +336,14 @@ namespace Gutrot
             else if (_dive != null) hint = _dive.Hint;
             else if (_finish != null && _finish.Done) { hint = _finish.Hint; big = _finish.Big; small = _finish.Small; }
             else if (_back > 0f) { _back -= real; big = _evening.Name; small = "you are still here  ·  and still hungry"; }
+            else if (_litter != null && _litter.Big != "" && _finale < 0f) { big = _litter.Big; small = _litter.Small; }
             else if (_told > 0f) { _told -= real; Hail(out big, out small); }
             else if (_finale > 7f && !Last) { big = Evening.All[_life.Evening + 1].Name; small = _finale > 8f ? Evening.All[_life.Evening + 1].Line : ""; }
             else if (Wakes && !_tamed && _finale > (_thrown > 0 ? 1.6f : 3.2f)) { big = _thrown > 0 ? "Once more." : "It is awake in there."; small = _thrown > 0 ? "lose again and you burst" : ""; }
             else if (_finale > 2f && _finale < 6f) { big = "It fits."; small = $"{_orb.Map.Rooms.Count} rooms now live in you"; }
             else if (_finale >= 6f && Last) hint = Hands.Pad ? "SELECT: start again in a new world" : "R: start again in a new world";
             else if (_finish != null && _finish.Hint != "" && !_sky.Urgent) hint = _finish.Hint;
+            else if (_litter != null && _litter.Hint != "" && !(_sky != null && _sky.Urgent)) hint = _litter.Hint;
             else if (_sky != null && _sky.Hint != "") hint = _sky.Hint;
             else if (_life.Evening == 0 && _moved < 1.2f) hint = Hands.Pad ? "LEFT STICK to drift  ·  RIGHT STICK to look" : "W A S D to drift  ·  mouse to look";
             else if (_life.Evening == 0 && _orb.Swallowed < 3) hint = Hands.Pad ? "hold RIGHT TRIGGER to turn inside out" : "hold LEFT MOUSE to turn inside out";

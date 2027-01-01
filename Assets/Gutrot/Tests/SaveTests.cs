@@ -11,7 +11,7 @@ namespace Gutrot.Tests
 
         static SaveFile Some() => new SaveFile
         {
-            Evening = 2, Won = 5, Bursts = 1, Dives = 7, Clock = 1234.5f, Base = 1f, Radius = 1.3f, Seed = 77,
+            Evening = 2, Won = 5, Bursts = 1, Dives = 7, Clock = 1234.5f, Base = 1f, Radius = 1.3f, Seed = 77, Litter = new[] { 1, 2, 0, 0 },
             Powers = new[] { new Power(FoodKind.Ribcurl, Tier.Rotten), new Power(FoodKind.OldTooth, Tier.Hallowed) },
             Eaten = new[] { new Morsel(FoodKind.Dewbead, 0.3f), new Morsel(FoodKind.Glowgrub, 0.7f) }
         };
@@ -23,6 +23,7 @@ namespace Gutrot.Tests
             SaveFile s = SaveFile.Read(_path);
             Assert.AreEqual((2, 5, 1, 7, 77), (s.Evening, s.Won, s.Bursts, s.Dives, s.Seed));
             Assert.AreEqual(1234.5f, s.Clock);
+            Assert.AreEqual(new[] { 1, 2, 0, 0 }, s.Litter);
             Assert.AreEqual(1.3f, s.Radius);
             Assert.AreEqual(Tier.Hallowed, s.Powers[1].Tier);
             Assert.AreEqual(FoodKind.Glowgrub, s.Eaten[1].Kind);
@@ -59,6 +60,9 @@ namespace Gutrot.Tests
             string json = UnityEngine.JsonUtility.ToJson(Some()).Replace("\"Since\":8,", "");
             StringAssert.DoesNotContain("Since", json);
             Assert.AreEqual(8, SaveFile.Parse(json).Since);
+            json = json.Replace("\"Litter\":[1,2,0,0],", "");
+            StringAssert.DoesNotContain("Litter", json);
+            Assert.AreEqual(new int[4], SaveFile.Parse(json).Litter);
         }
 
         [Test] public void AnEndedLifeDoesNotComeBack()

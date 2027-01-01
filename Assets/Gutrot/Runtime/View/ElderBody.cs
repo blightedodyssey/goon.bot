@@ -58,6 +58,12 @@ namespace Gutrot
             for (int i = 0; i < OrbSkin.Petals; i++) _skin.Regrow(Color.Lerp(i % 2 == 0 ? Look.Honey : Look.Butter, new Color(0.35f, 0.16f, 0.24f), age));
         }
 
+        public void Paint(Color skin, Color flesh, Color petal)
+        {
+            foreach (Material m in _coat) { m.SetColor("_Skin", skin); m.SetColor("_Flesh", flesh); }
+            for (int i = 0; i < OrbSkin.Petals; i++) _skin.Regrow(petal);
+        }
+
         public void Fill(int meals, int seed)
         {
             var rng = new System.Random(seed);
@@ -97,7 +103,7 @@ namespace Gutrot
             _turn = Roll > 0f ? _turn + Roll * dt : Mathf.MoveTowardsAngle(_turn, 0f, 420f * dt);
 
             float tall = 1f - _squash * 0.22f - Slack * 0.24f + Mathf.Sin(Time.time * 1.3f) * 0.012f, wide = 1f / Mathf.Sqrt(tall);
-            at.y = Ground.Height(at) + size * (tall * 0.98f + Mathf.Sin(Time.time * 1.1f) * 0.02f * (1f - Slack));
+            at.y = Ground.Surface(at) + size * (tall * 0.98f + Mathf.Sin(Time.time * 1.1f) * 0.02f * (1f - Slack));
             Centre = at;
             transform.position = at;
             transform.localScale = Vector3.one * size;

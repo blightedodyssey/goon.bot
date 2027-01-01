@@ -23,6 +23,9 @@ namespace Gutrot
         public Vector3 At => _at;
 
         public static readonly Vector3 Spot = new Vector3(0f, 0f, 14f);
+        /// <summary>What became of the others.</summary>
+        public int Kept, Eaten;
+
         const float HoldTime = 5.5f, ChildSize = 0.26f;
 
         Orb _orb;
@@ -61,7 +64,7 @@ namespace Gutrot
                     _orb.Lamp = Mathf.Lerp(_orb.Lamp, 0.05f, 1f - Mathf.Exp(-1.6f * dt));
                     _orb.Swell = Mathf.Lerp(_orb.Swell, 1.15f, 1f - Mathf.Exp(-1.2f * dt));
                     if (_clock > 1.5f) Big = "It fits.";
-                    if (_clock > 4f) Small = "there is no one left outside";
+                    if (_clock > 4f) Small = Kept > 1 ? $"{Kept} small ones are still outside  ·  they do not understand" : Kept > 0 ? "one small one is still outside  ·  it does not understand" : Eaten > 0 ? "there is no one left outside  ·  you ate them too" : "there is no one left outside";
                     if (_clock > 8.5f) { Go(Part.Dawn); Sfx.Sting(); for (int i = 0; i < OrbSkin.Petals; i++) _orb.Bloom(); }
                     break;
                 case Part.Dawn:
@@ -72,13 +75,13 @@ namespace Gutrot
                     Look.SetRot(1f - ease);
                     _orb.Lamp = Mathf.Lerp(0.05f, 2.2f, Mathf.Clamp01(_clock / 3f)) * Mathf.Lerp(1f, 0.5f, ease);
                     if (_clock > 4f && _clock < 10f) Big = "Nobody is gone.";
-                    if (_clock > 6f && _clock < 10f) Small = "everyone you ever ate is awake in there";
+                    if (_clock > 6f && _clock < 10f) Small = Eaten > 0 ? "everyone you ever ate is awake in there  ·  even the ones who trusted you" : "everyone you ever ate is awake in there";
                     if (_clock > 12f) Arrive();
                     break;
                 case Part.Small: Child(dt); break;
                 case Part.Fed:
                     Child(dt);
-                    if (_clock > 1f) Small = "it will be hungry again tomorrow";
+                    if (_clock > 1f) Small = Kept > 0 ? "it will be hungry again tomorrow  ·  but it will not grow up alone" : "it will be hungry again tomorrow";
                     if (_clock > 6f) Go(Part.End);
                     break;
                 case Part.End:

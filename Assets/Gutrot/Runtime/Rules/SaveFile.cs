@@ -20,6 +20,8 @@ namespace Gutrot
         /// <summary>0 means a world nobody has seen yet.</summary>
         public int Seed;
         public int[] PowerKinds = new int[0], PowerTiers = new int[0];
+        /// <summary>What became of each littermate, as a Fate.</summary>
+        public int[] Litter = new int[4];
         public int[] Meals = new int[0];
         public float[] Sizes = new float[0];
 
@@ -63,6 +65,8 @@ namespace Gutrot
             if (s.Evening < 0 || s.Evening >= Gutrot.Evening.All.Length || s.Won < 0 || s.Bursts < 0 || s.Dives < 0 || s.Since < 0 || !(s.Clock >= 0f)) return null;
             if (!Sane(s.Base) || !Sane(s.Radius)) return null;
             if (s.PowerKinds.Length != s.PowerTiers.Length || s.Meals.Length != s.Sizes.Length || s.Meals.Length > 2000) return null;
+            if (s.Litter.Length != 4) return null;
+            foreach (int f in s.Litter) if (f < 0 || f > (int)Fate.Eaten) return null;
             int kinds = Enum.GetValues(typeof(FoodKind)).Length;
             foreach (int k in s.PowerKinds) if (k < 0 || k >= kinds) return null;
             foreach (int t in s.PowerTiers) if (t < 0 || t > (int)Tier.Hallowed) return null;

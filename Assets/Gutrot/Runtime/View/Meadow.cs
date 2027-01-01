@@ -184,6 +184,15 @@ namespace Gutrot
         /// <summary>Most food has a face, so it is set down looking roughly at where the player comes from.</summary>
         static float FacingStart(Vector3 p) => Mathf.Atan2(Start.x - p.x, Start.z - 8f - p.z) * Mathf.Rad2Deg;
 
+        /// <summary>A pod that was not there before. It grows out of the ground.</summary>
+        public Meal PlacePod(Vector3 where, float size)
+        {
+            SpawnPod(where, size);
+            Meal pod = Meals[Meals.Count - 1];
+            pod.Appear = 0.1f;
+            return pod;
+        }
+
         void SpawnPod(Vector3 where, float size)
         {
             Meal pod = Spawn(new Morsel(FoodKind.Thornbud, size), where);
