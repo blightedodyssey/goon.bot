@@ -7,14 +7,16 @@ namespace Gutrot
     public sealed class FoeView : MonoBehaviour
     {
         const int Slots = 8, Cracks = 2;
+        const float FadeIn = 0.3f, DieTime = 0.45f, PoolSink = 0.28f;
 
         struct Slot
         {
             public PaintBill Body;
             public PaintBill[] Extra;
             public FoeKind Kind;
-            public bool Made;
-            public float Flash;
+            public bool Made, Dying;
+            public float Flash, Appear, DieT;
+            public Vector3 DieAt;
         }
 
         Slot[] _slot;
@@ -45,6 +47,8 @@ namespace Gutrot
             _slot[who].Flash = 0.07f;
         }
 
+        static float Tall(FoeKind kind) => kind == FoeKind.Nurse ? 1.28f : kind == FoeKind.Roller ? 1.05f : 1.12f;
+
         public void Sync(Ring ring, float real, float scaled)
         {
             _ring = ring;
@@ -56,14 +60,32 @@ namespace Gutrot
                 bool live = ring != null && i < ring.FoeN && ring.Foes[i].Live;
                 if (!live)
                 {
-                    if (_slot[i].Made) Hide(i);
+                    if (_slot[i].Made && !_slot[i].Dying)
+                    {
+                        _slot[i].Dying = true;
+                        _slot[i].DieT = 0f;
+                        _slot[i].DieAt = _slot[i].Body.transform.position;
+                    }
+                    if (_slot[i].Dying)
+                    {
+                        _slot[i].DieT += real / DieTime;
+                        if (_slot[i].DieT >= 1f) Hide(i);
+                    }
                     continue;
                 }
                 Foe f = ring.Foes[i];
-                if (!_slot[i].Made || _slot[i].Kind != f.Kind) Dress(i, f.Kind);
-                float tall = f.Kind == FoeKind.Nurse ? 1.28f : f.Kind == FoeKind.Roller ? 1.05f : 1.12f;
+                if (!_slot[i].Made || _slot[i].Kind != f.Kind || _slot[i].Dying)
+                {
+                    Dress(i, f.Kind);
+                    _slot[i].Appear = 0f;
+                    _slot[i].Dying = false;
+                    _slot[i].DieT = 0f;
+                }
+                _slot[i].Appear = Mathf.Min(1f, _slot[i].Appear + real / FadeIn);
+                float tall = Tall(f.Kind);
+                float sink = Yard.InPool(f.P.x, f.P.y) ? tall * PoolSink : 0f;
                 float lift = f.Kind == FoeKind.Hinge && f.Mode == FoeMode.Fold ? 0.02f : 0f;
-                _slot[i].Body.transform.position = new Vector3(f.P.x, Yard.Height(f.P.x, f.P.y) + lift, f.P.y);
+                _slot[i].Body.transform.position = new Vector3(f.P.x, Yard.Height(f.P.x, f.P.y) - sink + lift, f.P.y);
             }
         }
 
@@ -73,12 +95,14 @@ namespace Gutrot
             Texture2D a = Resources.Load<Texture2D>("Paint/" + name + "_0");
             Texture2D c = Resources.Load<Texture2D>("Paint/" + name + "_2");
             if (c == null) c = a;
-            float h = kind == FoeKind.Nurse ? 1.28f : kind == FoeKind.Roller ? 1.05f : 1.12f;
+            float h = Tall(kind);
             _slot[i].Body.Picture(a, c, h);
             for (int k = 0; k < Cracks; k++) _slot[i].Extra[k].Picture(a, c, h * 0.92f);
             _slot[i].Body.Show(a != null);
             _slot[i].Kind = kind;
             _slot[i].Made = true;
+            _slot[i].Dying = false;
+            _slot[i].DieT = 0f;
         }
 
         void Hide(int i)
@@ -86,6 +110,9 @@ namespace Gutrot
             _slot[i].Body.Show(false);
             for (int c = 0; c < Cracks; c++) _slot[i].Extra[c].Show(false);
             _slot[i].Made = false;
+            _slot[i].Dying = false;
+            _slot[i].Appear = 0f;
+            _slot[i].DieT = 0f;
         }
 
         void LateUpdate()
@@ -93,11 +120,27 @@ namespace Gutrot
             if (_ring == null || _slot == null) return;
             Camera cam = Camera.main;
             if (cam == null) return;
-            for (int i = 0; i < _ring.FoeN && i < Slots; i++)
+            for (int i = 0; i < Slots; i++)
             {
-                Foe f = _ring.Foes[i];
-                if (!f.Live || !_slot[i].Made) continue;
+                if (!_slot[i].Made) continue;
                 var body = _slot[i].Body;
+                if (_slot[i].Dying)
+                {
+                    float u = Mathf.Clamp01(_slot[i].DieT);
+                    body.transform.position = _slot[i].DieAt + Vector3.down * (0.55f * u);
+                    body.Fade(1f - u);
+                    body.Aim(cam, 1f, 1f + 0.15f * u, 1f - 0.25f * u, 0f, 0f);
+                    for (int c = 0; c < Cracks; c++)
+                    {
+                        _slot[i].Extra[c].transform.position = body.transform.position + body.transform.right * (0.1f + c * 0.12f) + Vector3.up * (c * 0.05f);
+                        _slot[i].Extra[c].Fade(1f - u);
+                        _slot[i].Extra[c].Aim(cam, 1f, 1f + 0.15f * u, 1f - 0.25f * u, 0f, 0f);
+                    }
+                    continue;
+                }
+                if (i >= _ring.FoeN) continue;
+                Foe f = _ring.Foes[i];
+                if (!f.Live) continue;
                 Vector3 pos = body.transform.position;
                 float told = f.Mode == FoeMode.Tell && f.TellDur > 0.01f ? 1f - Mathf.Clamp01(f.ModeT / f.TellDur) : 0f;
                 if (told > 0.68f)
@@ -159,6 +202,7 @@ namespace Gutrot
                 float lost = f.Max > 0 ? 1f - Mathf.Clamp01(f.Parts / (float)f.Max) : 0f;
                 body.Turn(f.Open ? 0.75f : lost * 0.7f);
                 body.Flash(_slot[i].Flash > 0f, _white);
+                body.Fade(_slot[i].Appear);
                 body.Aim(cam, 1f, sx, sy, pitch, lean);
                 int cracks = lost <= 0.05f ? 0 : lost < 0.5f ? 1 : 2;
                 for (int c = 0; c < Cracks; c++)
@@ -169,6 +213,7 @@ namespace Gutrot
                     _slot[i].Extra[c].transform.position = body.transform.position + body.transform.right * (0.1f + c * 0.12f) + Vector3.up * (c * 0.05f);
                     _slot[i].Extra[c].Turn(0.45f + lost);
                     _slot[i].Extra[c].Flash(_slot[i].Flash > 0f, _white);
+                    _slot[i].Extra[c].Fade(_slot[i].Appear);
                     _slot[i].Extra[c].Aim(cam, 1f, sx, sy, pitch, lean + (c + 1) * 4f);
                 }
             }

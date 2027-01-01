@@ -197,6 +197,7 @@ namespace Gutrot
             bool perfect = Hero.Perfect;
             float mul = perfect ? 3f : 1.5f;
             float power = Mathf.Max(0.5f, Hero.HeldPower * mul);
+            Hero.Face = Hero.Aim;
             Vector2 dir = Hero.Face.sqrMagnitude > 1e-4f ? Hero.Face.normalized : Vector2.up;
             Gulp.Launch(this, Hero.Gullet, Hero.P, dir, power);
             Hero.Gullet = Gullet.Empty;

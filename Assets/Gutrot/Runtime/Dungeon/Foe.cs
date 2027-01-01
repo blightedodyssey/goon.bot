@@ -321,6 +321,7 @@ namespace Gutrot
                 f.V = Vector2.Reflect(f.V, n) * 0.4f;
                 if (f.V.sqrMagnitude > 4f) { f.Stun = Mathf.Max(f.Stun, 0.2f); ring.Say(Note.Bounce, 0, next, n, 0f, 0f); }
             }
+            next = Yard.Slide(f.P, next);
             if (avoid && Yard.Drops(f.P, next)) { f.V = Vector2.zero; return; }
             f.P = next;
             f.V = Vector2.MoveTowards(f.V, Vector2.zero, (f.Mode == FoeMode.Stagger ? 6f : 10f) * dt);

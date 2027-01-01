@@ -16,6 +16,7 @@ Shader "Gutrot/Scenery"
         _Turn ("Turn (flayed from edge)", Float) = 0
         _Light ("Light", Float) = 1
         _Grey ("Grey (wilted petal)", Float) = 0
+        _Fade ("Fade", Float) = 1
     }
     SubShader
     {

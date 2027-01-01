@@ -17,6 +17,7 @@ Shader "Gutrot/Card"
         _Light ("Light", Float) = 0
         _Part ("Comes apart in front of you", Float) = 0
         _Grey ("Grey (wilted petal)", Float) = 0
+        _Fade ("Fade", Float) = 1
     }
     SubShader
     {
@@ -27,6 +28,17 @@ Shader "Gutrot/Card"
         void Part(float2 uv, float3 w)
         {
             if (_Part > 0.5) clip(frac(sin(dot(floor(uv * 40), float2(12.99, 78.23))) * 43758.5) - GutBetween(w, 2.4) * 1.02);
+        }
+        void CardKeep(float4 sp, float3 w)
+        {
+            float keep = saturate(_Fade);
+            if (_GutWaterOn > 0.5) keep = min(keep, saturate((w.y - _GutWaterY) / 0.10));
+            if (keep < 0.999)
+            {
+                float2 cell = floor(sp.xy);
+                float h = frac(52.9829189 * frac(dot(cell, float2(0.06711056, 0.00583715)) * 31.7));
+                clip(keep - h);
+            }
         }
 
         struct A { float3 p : POSITION; float2 uv : TEXCOORD0; };
@@ -56,6 +68,7 @@ Shader "Gutrot/Card"
                 if (hole) discard;
                 float4 col = CardColor(i.uv, CardTear(src));
                 clip(col.a - 0.5);
+                CardKeep(i.p, i.w);
                 Part(i.uv, i.w);
                 col.rgb *= CardGrade(saturate(_GutRot));
                 if (_Grey > 0.001)
@@ -91,6 +104,7 @@ Shader "Gutrot/Card"
                 if (hole) discard;
                 float4 col = CardColor(i.uv, CardTear(src));
                 clip(col.a - 0.5);
+                CardKeep(i.p, i.w);
                 Part(i.uv, i.w);
                 return 0;
             }

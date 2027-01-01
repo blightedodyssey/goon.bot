@@ -9,7 +9,7 @@ TEXTURE2D(_C); SAMPLER(sampler_C);
 CBUFFER_START(UnityPerMaterial)
     float4 _Tear;
     float4 _Pull;
-    float _HasB, _HasC, _Aspect, _Sway, _Turn, _Light, _Part, _Grey;
+    float _HasB, _HasC, _Aspect, _Sway, _Turn, _Light, _Part, _Grey, _Fade;
 CBUFFER_END
 
 // The shared card wind. The card adds this to its local vertex; scenery scales it by height.

@@ -6,6 +6,8 @@ namespace Gutrot
     public static class Fx
     {
         static FxHost _host;
+        static bool _dungeon;
+        static readonly int DungeonId = Shader.PropertyToID("_GutDungeon");
 
         public static void Build(Transform parent)
         {
@@ -13,6 +15,12 @@ namespace Gutrot
             go.transform.SetParent(parent, false);
             _host = go.AddComponent<FxHost>();
             _host.Init();
+        }
+
+        public static void EnterDungeon()
+        {
+            _dungeon = true;
+            Shader.SetGlobalFloat(DungeonId, 1f);
         }
 
         /// <summary>One block going one way, for wind.</summary>
@@ -27,15 +35,19 @@ namespace Gutrot
         public static void Puff(Vector3 at, Color colour, int count, float size, float speed)
         {
             if (_host == null) return;
+            float small = _dungeon ? 0.25f : 1f;
             for (int i = 0; i < count; i++)
             {
                 Vector3 d = Random.onUnitSphere;
                 d.y = Mathf.Abs(d.y) * 1.2f;
-                Color c = Color.Lerp(colour, Look.Butter, Random.Range(0.25f, 0.6f));
+                Color c = _dungeon ? colour : Color.Lerp(colour, Look.Butter, Random.Range(0.25f, 0.6f));
                 Color a = c.linear; a.a = 1f;
-                Color b = Color.Lerp(c, Look.Butter, 0.45f).linear; b.a = 1f;
-                _host.Spawn(at + d * size, d * (speed * Random.Range(0.5f, 1.2f)),
-                    size * Random.Range(0.6f, 1.5f), Random.Range(0.3f, 0.65f), a, b);
+                Color target = _dungeon ? colour : Color.Lerp(c, Look.Butter, 0.45f);
+                Color b = target.linear; b.a = 1f;
+                float sz = size * small;
+                float life = _dungeon ? 0.15f : Random.Range(0.3f, 0.65f);
+                _host.Spawn(at + d * sz, d * (speed * Random.Range(0.5f, 1.2f)),
+                    sz * Random.Range(0.6f, 1.5f), life, a, b);
             }
         }
 

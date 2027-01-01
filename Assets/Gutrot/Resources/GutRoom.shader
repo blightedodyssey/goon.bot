@@ -29,6 +29,7 @@ Shader "Gutrot/Room"
             float4 _RoomLamp[8];       // xyz where, w how far
             float4 _RoomGlow[8];       // rgb
             float4 _RoomFeet[12];      // xyz, w radius: a soft shadow under everyone
+            float4 _RoomWet[12];       // xyz, w radius: ripples around feet in water
             struct A { float3 p : POSITION; };
             struct V { float4 p : SV_POSITION; float3 w : TEXCOORD0; };
             V vert(A v) { V o; o.w = TransformObjectToWorld(v.p); o.p = TransformWorldToHClip(o.w); return o; }
@@ -43,7 +44,7 @@ Shader "Gutrot/Room"
                     float2 wave = float2(sin(q.x * 1.9 + t * 1.3) + sin(q.y * 2.7 - t * 1.7 + q.x), cos(q.y * 2.1 + t * 1.1) + sin(q.x * 3.1 + t * 1.9 - q.y));
                     uv += wave * 0.0009;
                     float a = sin(q.x * 2.3 + wave.x * 1.3 + t * 0.7) * sin(q.y * 2.6 + wave.y * 1.2 - t * 0.6);
-                    glint = pow(saturate(1 - abs(a) * 3.5), 4) * 0.22;
+                    glint = pow(saturate(1 - abs(a) * 3.5), 4) * 0.08;
                 }
                 float3 c = SAMPLE_TEXTURE2D(_Day, sampler_Day, uv).rgb;
                 float3 late = SAMPLE_TEXTURE2D(_Late, sampler_Late, uv).rgb;
@@ -61,13 +62,22 @@ Shader "Gutrot/Room"
                     add += _RoomGlow[k].rgb * l * l * (0.45 + 0.55 * saturate(abs(dot(n, normalize(to + 1e-4)))));
                 }
                 c += c * add * 2.2 + add * 0.05;
-                if (_Wet < 0.5)
-                    for (int s = 0; s < 12; s++)
+                if (_Wet > 0.5)
+                    for (int w = 0; w < 12; w++)
                     {
-                        float3 f = i.w - _RoomFeet[s].xyz;
-                        float on = saturate(1 - length(f.xz) / max(_RoomFeet[s].w, 0.001)) * step(abs(f.y), 0.5);
-                        c *= 1 - 0.5 * smoothstep(0, 0.7, on);
+                        float3 rw = i.w - _RoomWet[w].xyz;
+                        float rad = max(_RoomWet[w].w, 0.001);
+                        float dist = length(rw.xz);
+                        float band = (1 - smoothstep(rad, rad + 0.45, dist)) * smoothstep(rad * 0.35, rad, dist);
+                        float wave = 0.5 + 0.5 * sin(dist * 20.0 - _Time.y * 6.0);
+                        c += step(abs(rw.y), 0.6) * band * wave * float3(0.55, 0.85, 0.9) * 0.22;
                     }
+                for (int s = 0; s < 12; s++)
+                {
+                    float3 f = i.w - _RoomFeet[s].xyz;
+                    float on = saturate(1 - length(f.xz) / max(_RoomFeet[s].w * 1.15, 0.001)) * step(abs(f.y), 0.5);
+                    c *= 1 - 0.55 * smoothstep(0, 0.75, on);
+                }
                 return half4(c, 1);
             }
             ENDHLSL

@@ -9,7 +9,7 @@ namespace Gutrot
         static readonly string[] Faces = { "front", "back" };
         static readonly string[] Acts = { "idle", "run", "hit", "roll", "hurt" };
         const int MaxFrames = 6;
-        const float Tall = 1.75f, Stride = 0.55f, DeathFall = 0.38f;
+        const float Tall = 1.75f, Stride = 0.55f, DeathFall = 0.38f, PoolSink = 0.46f;
 
         PaintBill _body, _crack, _hole;
         Light _mouth;
@@ -21,6 +21,8 @@ namespace Gutrot
         float _time, _flash, _runDist, _speed, _dustIn;
         Vector2 _lastP, _face;
         bool _hadP;
+        int _back;
+        float _flip = 1f;
         int _shownFace = -1, _shownAct = -1, _shownFrame = -1;
         const float HoleTall = 0.42f;
 
@@ -77,7 +79,8 @@ namespace Gutrot
             _lastP = h.P;
             _hadP = true;
             Dust(h, real);
-            transform.position = new Vector3(h.P.x, h.Feet, h.P.y);
+            float sink = Yard.InPool(h.P.x, h.P.y) && !h.Falling ? PoolSink : 0f;
+            transform.position = new Vector3(h.P.x, h.Feet - sink, h.P.y);
         }
 
         void Dust(Hero h, float real)
@@ -108,12 +111,20 @@ namespace Gutrot
             _body.transform.localPosition = Vector3.zero;
             Vector3 fwd = cam.transform.forward; fwd.y = 0f;
             Vector3 right = cam.transform.right; right.y = 0f;
-            int face = 0;
-            float flip = 1f;
+            int face = _back;
+            float flip = _flip;
             if (fwd.sqrMagnitude > 1e-4f)
-                face = Vector2.Dot(h.Face, new Vector2(fwd.x, fwd.z)) > 0.15f ? 1 : 0;
+            {
+                float away = Vector2.Dot(h.Face, new Vector2(fwd.x, fwd.z).normalized);
+                if (away > 0.3f) face = 1; else if (away < 0.05f) face = 0;
+            }
             if (right.sqrMagnitude > 1e-4f)
-                flip = h.Face.x * right.x + h.Face.y * right.z >= 0f ? 1f : -1f;
+            {
+                float side = (h.Face.x * right.x + h.Face.y * right.z) / right.magnitude;
+                if (side > 0.12f) flip = 1f; else if (side < -0.12f) flip = -1f;
+            }
+            _back = face;
+            _flip = flip;
             bool run = Running(h);
             int act = h.Hurt > 0.05f || h.Dead ? 4 : h.Phase == HeroPhase.Roll ? 3 : h.Phase == HeroPhase.Windup || h.Phase == HeroPhase.Active || h.Phase == HeroPhase.Recover ? 2 : run ? 1 : 0;
             int f = face, use = act;
@@ -173,10 +184,10 @@ namespace Gutrot
             }
             if (h.Open && !h.Dead && !h.Falling) { sy *= 1.06f; sx *= 0.94f; pitch += 6f; }
             float lost = (Hero.Full - Mathf.Clamp(h.Petals, 0, Hero.Full)) / (float)Hero.Full;
-            _body.Turn(lost * 0.8f);
+            _body.Turn(_painted ? 0f : lost * 0.8f);
             _body.Flash(_flash > 0f, _white);
             _body.Aim(cam, flip, sx, sy, pitch, lean);
-            bool split = lost > 0.15f && !h.Dead;
+            bool split = !_painted && lost > 0.15f && !h.Dead;
             _crack.Show(split);
             if (split)
             {

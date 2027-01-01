@@ -5,7 +5,7 @@ namespace Gutrot
     /// <summary>The 22 m pit: a painted room when Resources/Rooms/arena exists, otherwise the old blocks, water, cut-outs and lamps.</summary>
     public sealed class ArenaView : MonoBehaviour
     {
-        struct Mote { public Transform T; public PaintBill Bill; public Vector2 Home; public float Phase, Rise; }
+        struct Mote { public Transform T; public Vector2 Home; public float Phase, Rise, Size; }
         struct Hit { public Vector3 At; public float Left, Life; public Color Glow; }
 
         static readonly Vector3[] LampAt =
@@ -114,20 +114,44 @@ namespace Gutrot
 
         void SetupMotes()
         {
-            Texture2D mote = Resources.Load<Texture2D>("Paint/glowgrub_0");
-            if (mote == null) mote = Resources.Load<Texture2D>("Paint/petal_0");
             _motes = new Mote[16];
+            Shader shader = Resources.Load<Shader>("GutMote");
+            if (shader == null) return;
+            var mat = new Material(shader) { name = "Motes" };
+            mat.SetColor("_Color", Look.Honey);
+            Mesh quad = MoteQuad();
             for (int i = 0; i < _motes.Length; i++)
             {
-                if (mote == null) break;
-                PaintBill bill = PaintBill.Make(transform, mote, 0.18f);
+                var go = new GameObject("Mote");
+                go.transform.SetParent(transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = quad;
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
                 float a = i * 0.9f;
                 _motes[i].Home = new Vector2(Mathf.Cos(a) * 6.5f, Mathf.Sin(a) * 5.5f);
                 _motes[i].Phase = i * 0.7f;
                 _motes[i].Rise = 0.6f + (i % 5) * 0.18f;
-                _motes[i].T = bill.transform;
-                _motes[i].Bill = bill;
+                _motes[i].Size = 0.05f + (i * 0.618034f % 1f) * 0.04f;
+                _motes[i].T = go.transform;
+                go.transform.position = new Vector3(_motes[i].Home.x, _motes[i].Rise, _motes[i].Home.y);
+                go.transform.localScale = new Vector3(_motes[i].Size, _motes[i].Size, 1f);
             }
+        }
+
+        static Mesh MoteQuad()
+        {
+            var mesh = new Mesh { name = "MoteQuad" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f),
+                new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f),
+            };
+            mesh.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         void Update()
@@ -142,9 +166,10 @@ namespace Gutrot
                 {
                     if (_motes[i].T == null) continue;
                     float w = t + _motes[i].Phase;
-                    Vector2 p = _motes[i].Home + new Vector2(Mathf.Sin(w * 0.35f), Mathf.Cos(w * 0.28f)) * 0.8f;
-                    _motes[i].T.position = new Vector3(p.x, _motes[i].Rise + Mathf.Sin(w * 1.4f) * 0.12f, p.y);
-                    if (cam != null) _motes[i].Bill.Aim(cam, 1f, 1f, 1f, 0f, 0f);
+                    Vector2 p = _motes[i].Home + new Vector2(Mathf.Sin(w * 0.22f), Mathf.Cos(w * 0.18f)) * 0.9f;
+                    _motes[i].T.position = new Vector3(p.x, _motes[i].Rise + Mathf.Sin(w * 0.9f) * 0.1f, p.y);
+                    if (cam != null) _motes[i].T.rotation = cam.transform.rotation;
+                    _motes[i].T.localScale = new Vector3(_motes[i].Size, _motes[i].Size, 1f);
                 }
             if (_room != null) PaintRoom(t);
         }
@@ -194,11 +219,13 @@ namespace Gutrot
             {
                 Hero h = _ring.Hero;
                 _room.Feet(new Vector3(h.P.x, h.Feet, h.P.y), Hero.Radius);
+                if (Yard.InPool(h.P.x, h.P.y)) _room.Wet(new Vector3(h.P.x, Yard.PoolY, h.P.y), Hero.Radius);
                 for (int i = 0; i < _ring.FoeN; i++)
                 {
                     if (!_ring.Foes[i].Live) continue;
                     Foe f = _ring.Foes[i];
                     _room.Feet(new Vector3(f.P.x, Yard.Height(f.P.x, f.P.y), f.P.y), f.Radius);
+                    if (Yard.InPool(f.P.x, f.P.y)) _room.Wet(new Vector3(f.P.x, Yard.PoolY, f.P.y), f.Radius);
                 }
             }
             _room.Flush();

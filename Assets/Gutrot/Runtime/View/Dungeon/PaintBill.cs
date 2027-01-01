@@ -8,12 +8,12 @@ namespace Gutrot
         static Mesh _quad;
         static Material _mat;
         static readonly int AspectId = Shader.PropertyToID("_Aspect"), TurnId = Shader.PropertyToID("_Turn"),
-            PartId = Shader.PropertyToID("_Part"), GreyId = Shader.PropertyToID("_Grey");
+            PartId = Shader.PropertyToID("_Part"), GreyId = Shader.PropertyToID("_Grey"), FadeId = Shader.PropertyToID("_Fade");
 
         MeshRenderer _r;
         MaterialPropertyBlock _block;
         Texture2D _a, _c, _show;
-        float _height = 1f, _aspect = 1f, _turn = -1f, _grey = -1f;
+        float _height = 1f, _aspect = 1f, _turn = -1f, _grey = -1f, _fade = 1f;
         bool _on = true, _flash;
 
         public static Mesh SharedQuad()
@@ -107,6 +107,14 @@ namespace Gutrot
             if (_block == null || Mathf.Abs(grey - _grey) < 0.01f) return;
             _grey = grey;
             _block.SetFloat(GreyId, grey);
+            _r.SetPropertyBlock(_block);
+        }
+
+        public void Fade(float fade)
+        {
+            if (_block == null || Mathf.Abs(fade - _fade) < 0.01f) return;
+            _fade = fade;
+            _block.SetFloat(FadeId, fade);
             _r.SetPropertyBlock(_block);
         }
 

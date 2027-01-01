@@ -12,9 +12,9 @@ namespace Gutrot
     {
         public const float Yaw = 45f, Pitch = 42f;
         static readonly int LookId = Shader.PropertyToID("_RoomLook"), RightId = Shader.PropertyToID("_RoomRight"), UpId = Shader.PropertyToID("_RoomUp");
-        static readonly int LampId = Shader.PropertyToID("_RoomLamp"), GlowId = Shader.PropertyToID("_RoomGlow"), FeetId = Shader.PropertyToID("_RoomFeet");
-        readonly Vector4[] _lamp = new Vector4[8], _glow = new Vector4[8], _feet = new Vector4[12];
-        int _feetN, _lampN;
+        static readonly int LampId = Shader.PropertyToID("_RoomLamp"), GlowId = Shader.PropertyToID("_RoomGlow"), FeetId = Shader.PropertyToID("_RoomFeet"), WetId = Shader.PropertyToID("_RoomWet");
+        readonly Vector4[] _lamp = new Vector4[8], _glow = new Vector4[8], _feet = new Vector4[12], _wet = new Vector4[12];
+        int _feetN, _lampN, _wetN;
 
         /// <summary>The point the painting is centred on, and how many metres it is across.</summary>
         public Vector3 Centre { get; private set; }
@@ -39,13 +39,23 @@ namespace Gutrot
             {
                 Centre = new Vector3(read.ReadSingle(), read.ReadSingle(), read.ReadSingle());
                 Wide = read.ReadSingle();
+                var groups = new Vector3[2][];
                 for (int g = 0; g < 2; g++)
                 {
                     var at = new Vector3[read.ReadInt32()];
-                    var tri = new int[at.Length];
-                    for (int i = 0; i < at.Length; i++) { at[i] = new Vector3(read.ReadSingle(), read.ReadSingle(), read.ReadSingle()); tri[i] = i; }
+                    for (int i = 0; i < at.Length; i++) at[i] = new Vector3(read.ReadSingle(), read.ReadSingle(), read.ReadSingle());
+                    groups[g] = at;
+                }
+                for (int g = 0; g < 2; g++)
+                {
+                    var at = groups[g];
                     if (at.Length == 0) continue;
-                    var mesh = new Mesh { name = g == 0 ? "Blocks" : "Water", indexFormat = IndexFormat.UInt32, vertices = at, triangles = tri };
+                    float top = -999f;
+                    for (int i = 0; i < at.Length; i++) top = Mathf.Max(top, at[i].y);
+                    bool wet = top < 0f;
+                    var tri = new int[at.Length];
+                    for (int i = 0; i < at.Length; i++) tri[i] = i;
+                    var mesh = new Mesh { name = wet ? "Water" : "Blocks", indexFormat = IndexFormat.UInt32, vertices = at, triangles = tri };
                     mesh.RecalculateBounds();
                     mesh.UploadMeshData(true);
                     var part = new GameObject(mesh.name);
@@ -54,7 +64,7 @@ namespace Gutrot
                     var mat = new Material(Resources.Load<Shader>("GutRoom"));
                     mat.SetTexture("_Day", day);
                     mat.SetTexture("_Late", late != null ? late : day);
-                    mat.SetFloat("_Wet", g);
+                    mat.SetFloat("_Wet", wet ? 1f : 0f);
                     var show = part.AddComponent<MeshRenderer>();
                     show.sharedMaterial = mat;
                     show.shadowCastingMode = ShadowCastingMode.Off;
@@ -81,14 +91,21 @@ namespace Gutrot
             if (_feetN < _feet.Length) _feet[_feetN++] = new Vector4(at.x, at.y, at.z, r);
         }
 
+        public void Wet(Vector3 at, float r)
+        {
+            if (_wetN < _wet.Length) _wet[_wetN++] = new Vector4(at.x, at.y, at.z, r);
+        }
+
         public void Flush()
         {
             for (int i = _lampN; i < _lamp.Length; i++) { _lamp[i] = new Vector4(0f, -999f, 0f, 0.001f); _glow[i] = Vector4.zero; }
             for (int i = _feetN; i < _feet.Length; i++) _feet[i] = new Vector4(0f, -999f, 0f, 0.001f);
+            for (int i = _wetN; i < _wet.Length; i++) _wet[i] = new Vector4(0f, -999f, 0f, 0.001f);
             Shader.SetGlobalVectorArray(LampId, _lamp);
             Shader.SetGlobalVectorArray(GlowId, _glow);
             Shader.SetGlobalVectorArray(FeetId, _feet);
-            _lampN = _feetN = 0;
+            Shader.SetGlobalVectorArray(WetId, _wet);
+            _lampN = _feetN = _wetN = 0;
         }
 
         /// <summary>Keeps the camera's middle where the painting still fills the screen.</summary>

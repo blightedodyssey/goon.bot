@@ -15,6 +15,10 @@ float4 _GutFog;      // rgb colour, w density
 float4 _GutBody;     // xyz the orb you steer, w 1 while you are inside the belly
 float  _GutPeek;
 float  _GutRot;      // 0 late morning, 1 flayed
+float  _GutOrtho;    // 1 in the painted orthographic dungeon
+float4 _GutCamFwd;   // xyz camera forward, set once in Look.Build
+float  _GutWaterOn;  // 1 in dungeon mode: soft waterline on cards
+float  _GutWaterY;   // pool water height
 
 // Set once per frame from Orb.cs: how the player's own belly is being eaten.
 float  _GutHunger;   // 0..1 the town dims and its lights go out
@@ -29,7 +33,8 @@ float3 GutAmbient(float3 n)
 
 float3 GutFog(float3 c, float3 positionWS)
 {
-    float d = distance(positionWS, _WorldSpaceCameraPos) * _GutFog.w;
+    float d = _GutOrtho > 0.5 ? dot(positionWS - _WorldSpaceCameraPos, _GutCamFwd.xyz) : distance(positionWS, _WorldSpaceCameraPos);
+    d *= _GutFog.w;
     return lerp(_GutFog.rgb, c, exp(-d * d));
 }
 

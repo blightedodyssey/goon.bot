@@ -27,7 +27,7 @@ namespace Gutrot
         public const float OpenMax = 0.8f, WhiffTime = 0.35f, PerfectWindow = 0.15f, Mouth = 60f;
         public const int Full = 5;
 
-        public Vector2 P = new Vector2(0f, 2.2f), V = Vector2.up, Face = Vector2.up, SafeSpot, FallFrom;
+        public Vector2 P = new Vector2(0f, 2.2f), V = Vector2.up, Face = Vector2.up, SafeSpot, FallFrom, Aim = Vector2.up;
         public int Petals = Full, Slot, Swings, Chain;
         public WeaponKind A = WeaponKind.Rib, B = WeaponKind.Jaw;
         public WeaponKind Hand => Slot == 0 ? A : B;
@@ -35,7 +35,8 @@ namespace Gutrot
         public HeroPhase Phase;
         public int Move = -1, LastMove = -1, SwingId;
         public float At, Wind, Live, Back, ChargeT, IdleFor, RollLeft, SafeLeft, BufLeft, HoldT, Hurt, NoFall, FallT, Down;
-        public float OpenFor, WhiffLeft, HeldPower;
+        public float OpenFor, WhiffLeft, HeldPower, Air;
+        float _airV;
         public Btn Buf;
         public Gullet Gullet;
         public bool Falling, Dead, Fired, Open, Perfect;
@@ -45,11 +46,9 @@ namespace Gutrot
         {
             get
             {
-                float stand = Yard.Height(P.x, P.y);
-                if (!Falling) return stand;
-                float u = Mathf.Clamp01(FallT / FallTime);
-                float low = stand - 1.5f;
-                return u < 0.5f ? Mathf.Lerp(stand, low, u * 2f) : Mathf.Lerp(low, Yard.Height(SafeSpot.x, SafeSpot.y), (u - 0.5f) * 2f);
+                if (!Falling) return Yard.Height(P.x, P.y) + Air;
+                float u = Mathf.Clamp01(FallT / FallTime) * 2f;
+                return u < 1f ? Mathf.Lerp(Yard.Height(FallFrom.x, FallFrom.y), Yard.PoolY - 1.9f, u * u) : Yard.Height(SafeSpot.x, SafeSpot.y);
             }
         }
 
@@ -96,9 +95,12 @@ namespace Gutrot
 
             if (Falling) { Fall(ring, dt); return; }
 
-            if (w.Aim.sqrMagnitude > 0.0004f && Phase != HeroPhase.Roll && Phase != HeroPhase.Active)
-                Face = w.Aim.normalized;
+            if (w.Aim.sqrMagnitude > 0.0004f) Aim = w.Aim.normalized;
             Vector2 wish = Yard.FromScreen(Vector2.ClampMagnitude(w.Move, 1f));
+            // He looks where he runs. He looks where you aim only when he does something about it.
+            if (Phase == HeroPhase.Charge || Phase == HeroPhase.Windup || Open || swallowEdge || lightEdge || secondEdge) { if (Phase != HeroPhase.Roll && Phase != HeroPhase.Active) Face = Aim; }
+            else if ((Phase == HeroPhase.Idle || Phase == HeroPhase.Recover) && wish.sqrMagnitude > 0.04f) Face = wish.normalized;
+            if (Air > 0f) { _airV += 30f * dt; Air = Mathf.Max(0f, Air - _airV * dt); } else _airV = 0f;
 
             bool spat = false;
             if (Gullet != Gullet.Empty && (swallowEdge || Buf == Btn.Spit))
@@ -233,6 +235,7 @@ namespace Gutrot
                 ring.Spit();
                 return;
             }
+            Face = Aim;
             Swing s = WeaponBook.Get(Hand, move);
             SwingKind = Hand;
             Move = move;
@@ -295,9 +298,10 @@ namespace Gutrot
                 float into = Vector2.Dot(V, n);
                 if (into < 0f) V -= n * into;
             }
-            if (NoFall <= 0f && Yard.Drops(P, next)) StartFall(next);
-            else P = next;
-            if (Yard.InPool(P.x, P.y) && V.sqrMagnitude > 4.84f) V = V.normalized * 2.2f;
+            next = Yard.Slide(P, next);
+            if (Yard.Swallows(P, next)) { if (NoFall <= 0f) StartFall(next); else V = Vector2.zero; return; }
+            if (Yard.Drops(P, next)) Air += Yard.Height(P.x, P.y) - Yard.Height(next.x, next.y);
+            P = next;
         }
 
         void StartFall(Vector2 next)
@@ -317,7 +321,7 @@ namespace Gutrot
         {
             FallT += dt;
             float u = Mathf.Clamp01(FallT / FallTime);
-            P = Vector2.Lerp(FallFrom, SafeSpot, u);
+            P = u < 0.5f ? FallFrom + (FallFrom - SafeSpot).normalized * (u * 2.2f) : SafeSpot;
             V = Vector2.zero;
             if (u < 1f) return;
             Falling = false;

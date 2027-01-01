@@ -148,16 +148,26 @@ namespace Gutrot.Tests
         }
 
         [Test]
-        public void LeavingTheShelfCostsAPetalAndTheStepsDoNot()
+        public void TheShelfIsAHopItsWallHoldsAndWaterCostsAPetal()
         {
-            var fall = new Ring(5, false);
-            fall.Hero.P = new Vector2(3f, 4.4f);
-            fall.Hero.V = Vector2.zero;
-            DungeonWant south = Want(move: Yard.ScreenMove(new Vector2(0f, -1f)));
-            for (int i = 0; i < 180 && (fall.Hero.Falling || fall.Hero.Petals == 5); i++) fall.Tick(south, Step);
-            Assert.IsFalse(fall.Hero.Falling);
-            Assert.AreEqual(4, fall.Hero.Petals);
-            Assert.IsTrue(Yard.OnShelf(fall.Hero.P.x, fall.Hero.P.y));
+            var hop = new Ring(5, false);
+            hop.Hero.P = new Vector2(3f, 4.4f);
+            hop.Hero.V = Vector2.zero;
+            Frames(hop, Want(move: Yard.ScreenMove(new Vector2(0f, -1f))), 40);
+            Assert.AreEqual(5, hop.Hero.Petals);
+            Assert.Less(hop.Hero.P.y, 4f);
+            Assert.AreEqual(0f, hop.Hero.Feet, 0.01f);
+            hop.Hero.P = new Vector2(6f, 3.4f);
+            Frames(hop, Want(move: Yard.ScreenMove(new Vector2(0f, 1f))), 40);
+            Assert.Less(hop.Hero.P.y, 4f);
+
+            var wet = new Ring(5, false);
+            wet.Hero.P = new Vector2(-4.8f, -4f);
+            wet.Hero.V = Vector2.zero;
+            DungeonWant east0 = Want(move: Yard.ScreenMove(Vector2.right));
+            for (int i = 0; i < 180 && (wet.Hero.Falling || wet.Hero.Petals == 5); i++) wet.Tick(east0, Step);
+            Assert.AreEqual(4, wet.Hero.Petals);
+            for (int i = 0; i < 12; i++) { wet.Tick(east0, Step); Assert.IsTrue(wet.Hero.Falling || !Yard.InPool(wet.Hero.P.x, wet.Hero.P.y)); }
 
             var stair = new Ring(5, false);
             stair.Hero.P = new Vector2(-0.2f, 6f);

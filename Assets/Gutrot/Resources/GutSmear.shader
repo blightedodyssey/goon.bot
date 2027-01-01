@@ -17,6 +17,7 @@ Shader "Gutrot/Smear"
             float4 _GutCamFwd;
             #include "Between.hlsl"
             float _GutRot;
+            float _GutDungeon;
 
             struct A
             {
@@ -42,7 +43,7 @@ Shader "Gutrot/Smear"
                 float4 side = TransformWorldToHClip(i.p.xyz + float3(i.u1.y, 0, 0));
                 float2 ndc = clip.xy / max(clip.w, 1e-4);
                 float2 ndc2 = side.xy / max(side.w, 1e-4);
-                float cell = max(1.0, round(9.0 * _ScaledScreenParams.y / 1080.0));
+                float cell = max(1.0, round(9.0 * _ScaledScreenParams.y / 1080.0 * (_GutDungeon > 0.5 ? 0.25 : 1.0)));
                 float pixW = length((ndc2 - ndc) * _ScaledScreenParams.xy * 0.5);
                 float cells = clamp(round(pixW / cell), 1.0, lerp(3.0, 5.0, _GutRot));
                 float pick = lerp(0.55, 1.0, frac(i.u0.w * 7.13));

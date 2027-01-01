@@ -51,6 +51,21 @@ namespace Gutrot
             return true;
         }
 
+        /// <summary>Water, or nothing at all: a fall. A ledge onto solid floor is only a hop.</summary>
+        public static bool Swallows(Vector2 from, Vector2 to) => InPool(to.x, to.y) && Drops(from, to);
+
+        /// <summary>A wall seen from below. Walking into it slides along it.</summary>
+        public static bool Climbs(Vector2 from, Vector2 to) => Drops(to, from);
+
+        public static Vector2 Slide(Vector2 from, Vector2 to)
+        {
+            if (!Climbs(from, to)) return to;
+            var x = new Vector2(to.x, from.y);
+            if (!Climbs(from, x)) return x;
+            var z = new Vector2(from.x, to.y);
+            return Climbs(from, z) ? from : z;
+        }
+
         public static Vector2 FromScreen(Vector2 move)
         {
             float y = Yaw * Mathf.Deg2Rad, s = Mathf.Sin(y), c = Mathf.Cos(y);

@@ -46,7 +46,10 @@ namespace Gutrot
             _eye.Build(cam);
             Look.Build(cam, transform);
             Look.SetRot(DungeonHands.Arg("-rot", 0f));
+            Shader.SetGlobalFloat("_GutWaterOn", 1f);
+            Shader.SetGlobalFloat("_GutWaterY", Yard.PoolY + 0.14f * Mathf.Sin(DungeonEye.Pitch * Mathf.Deg2Rad));
             Fx.Build(transform);
+            Fx.EnterDungeon();
             Sfx.Build(transform);
             _ring = new Ring(seed);
             _arena = gameObject.AddComponent<ArenaView>();
@@ -193,7 +196,7 @@ namespace Gutrot
                     _foes.Flash(n.Who);
                     _eye.Kick(n.Dir, n.Stop);
                     Fx.Puff(At(n), Ink(n.Who), 9, 0.09f, 2.4f);
-                    Fx.Puff(At(n), Color.white, 4, 0.06f, 1.6f);
+                    Fx.Puff(At(n), Ink(n.Who), 4, 0.06f, 1.6f);
                     Sfx.Chomp(0.45f);
                 }
                 else if (n.What == Note.Hero)

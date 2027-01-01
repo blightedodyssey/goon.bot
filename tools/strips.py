@@ -15,6 +15,19 @@ def cuts(p, n):       # the emptiest line near each expected border
     for i in range(1, n):
         m = L*i//n; w = L//(n*4); r.append(m-w+int(np.argmin(p[m-w:m+w]+np.abs(np.arange(-w, w))*1e-4)))
     return r+[L]
+def own(c):          # a loose bit that touches the cell's edge belongs to the neighbour
+    h, w = c.shape[0]//4, c.shape[1]//4; on = c[:h*4, :w*4, 3].reshape(h, 4, w, 4).max((1, 3)) > .15; lab = np.zeros((h, w), int); n = 0
+    for y, x in zip(*np.where(on)):
+        if lab[y, x]: continue
+        n += 1; lab[y, x] = n; todo = [(y, x)]
+        while todo:
+            a, b = todo.pop()
+            for i in range(max(a-1, 0), min(a+2, h)):
+                for j in range(max(b-1, 0), min(b+2, w)):
+                    if on[i, j] and not lab[i, j]: lab[i, j] = n; todo.append((i, j))
+    if n < 2: return c
+    big = 1+int(np.argmax(np.bincount(lab.ravel())[1:])); edge = set(np.concatenate([lab[:2].ravel(), lab[-2:].ravel(), lab[:, :2].ravel(), lab[:, -2:].ravel()]))-{0, big}
+    c = c.copy(); gone = np.pad(np.isin(lab, list(edge)).repeat(4, 0).repeat(4, 1), ((0, c.shape[0]-h*4), (0, c.shape[1]-w*4)), 'edge'); c[gone, 3] = 0; return c
 def body(c):
     ys, xs = np.where(c[..., 3] > .5)
     return (ys.min(), ys.max(), xs.min(), xs.max(), float(np.median(xs))) if len(ys) > 200 else None
@@ -23,7 +36,7 @@ for f in sorted(src.glob('*.jpg'))+sorted(src.glob('*.png')):
     ry = cuts((im[..., 3] > .4).sum(1).astype(float), 2)
     for r in range(2):
         row = im[ry[r]:ry[r+1]]; cx = cuts((row[..., 3] > .4).sum(0).astype(float), 3); cells += [row[:, cx[i]:cx[i+1]] for i in range(3)]
-    b = [body(c) for c in cells]
+    cells = [own(c) for c in cells]; b = [body(c) for c in cells]
     if any(x is None for x in b): bad.append(f.stem); continue
     k = TALL/(b[0][1]-b[0][0]); lines = [max(x[1] for x in b[:3]), max(x[1] for x in b[3:])]
     for i in range(1, 6):
