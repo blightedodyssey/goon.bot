@@ -65,7 +65,7 @@ namespace Gutrot
             sun.intensity = 1.25f;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 1f;
-            sun.transform.rotation = Quaternion.Euler(30f, -130f, 0f);
+            sun.transform.rotation = Quaternion.Euler(21f, 200f, 0f);
             RenderSettings.sun = sun;
             _sun = sun;
             SetRot(0f);
@@ -98,9 +98,9 @@ namespace Gutrot
         /// <summary>0 is the lush dusk the game starts in. 1 is the end, where daylight is dead and only living things glow.</summary>
         public static void SetRot(float rot)
         {
-            Sky("_GutSkyTop", new Color(0.52f, 0.52f, 0.8f), 0.9f, new Color(0.1f, 0.2f, 0.24f), 0.5f, rot);
-            Sky("_GutSkyMid", new Color(0.72f, 0.5f, 0.6f), 0.75f, new Color(0.06f, 0.13f, 0.17f), 0.5f, rot);
-            Sky("_GutSkyLow", new Color(0.26f, 0.3f, 0.4f), 0.7f, new Color(0.03f, 0.05f, 0.07f), 0.5f, rot);
+            Sky("_GutSkyTop", new Color(0.6f, 0.58f, 0.88f), 1.05f, new Color(0.1f, 0.2f, 0.24f), 0.5f, rot);
+            Sky("_GutSkyMid", new Color(0.78f, 0.55f, 0.66f), 1f, new Color(0.06f, 0.13f, 0.17f), 0.5f, rot);
+            Sky("_GutSkyLow", new Color(0.3f, 0.36f, 0.44f), 0.9f, new Color(0.03f, 0.05f, 0.07f), 0.5f, rot);
             Sky("_GutSkyHigh", High, 1f, new Color(0.01f, 0.015f, 0.025f), 1f, rot);
             Color fog = Color.Lerp(Haze.linear, new Color(0.03f, 0.06f, 0.08f).linear, rot);
             Shader.SetGlobalVector("_GutFog", new Vector4(fog.r, fog.g, fog.b, Mathf.Lerp(0.0125f, 0.022f, rot)));

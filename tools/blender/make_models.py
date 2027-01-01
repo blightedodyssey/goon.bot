@@ -1,7 +1,8 @@
 """Rebuild every Gutrot model:  blender -b -P tools/blender/make_models.py [-- --sheet]
 
 Writes Assets/Gutrot/Resources/Models/*.fbx, reads each one back to check it, and with --sheet
-renders Shots/blender/contact.png from the re-imported files.
+renders Shots/blender/contact.png from the re-imported files. Add --world to rebuild only the models
+in world_models.py (the sheet is then Shots/blender/world.png).
 """
 import os
 import sys
@@ -14,11 +15,14 @@ import bpy
 from mathutils import Vector
 import common
 import models
+import world_models
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "Assets/Gutrot/Resources/Models")
 SHOTS = os.path.join(ROOT, "Shots/blender")
-BUDGET = {"Glowgrub": 1500, "Pod": 1500, "OldTooth": 4000, "Rib": 800}
+BUDGET = {"Glowgrub": 1500, "Pod": 1500, "OldTooth": 4000, "Rib": 800, **world_models.BUDGET}
+WORLD = "--world" in sys.argv
+LIST = world_models.ALL if WORLD else {**models.ALL, **world_models.ALL}
 
 
 def bounds(ob):
@@ -31,7 +35,7 @@ def bounds(ob):
 def build():
     os.makedirs(OUT, exist_ok=True)
     made = {}
-    for name, (fn, count) in models.ALL.items():
+    for name, (fn, count) in LIST.items():
         common.reset()
         objs = [fn(v).bake(f"{name}_{v}") for v in range(count)]
         made[name] = {o.name: bounds(o) for o in objs}
@@ -111,7 +115,14 @@ def sheet(objs):
 
 bad, objects = check(build())
 if "--sheet" in sys.argv:
-    sheet(objects)
+    if WORLD:
+        os.makedirs(SHOTS, exist_ok=True)
+        world_models.sheet(objects, os.path.join(SHOTS, "world.png"))
+    else:
+        small = [o for o in objects if o.name.split("_")[0] in models.ALL]
+        for o in set(objects) - set(small):
+            bpy.data.objects.remove(o)
+        sheet(small)
 print("MODELS", "FAILED" if bad else "OK")
 if bad:
     sys.exit(1)

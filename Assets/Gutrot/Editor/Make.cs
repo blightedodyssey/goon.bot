@@ -75,6 +75,7 @@ namespace Gutrot.EditorTools
 
         static void Build(BuildTarget target, string path)
         {
+            path = Path.Combine(System.Environment.GetEnvironmentVariable("GUTROT_OUT") ?? ".", path);
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { ScenePath }, locationPathName = path, target = target });
             Debug.Log($"MAKE: {target} {report.summary.result}, {report.summary.totalErrors} errors");
             if (report.summary.result != BuildResult.Succeeded && Application.isBatchMode) EditorApplication.Exit(1);

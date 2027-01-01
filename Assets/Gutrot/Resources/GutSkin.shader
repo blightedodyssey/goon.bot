@@ -43,20 +43,25 @@ Shader "Gutrot/Skin"
                 Light sun = GetMainLight();
                 float facing = abs(dot(n, view));
                 float rim = pow(1 - facing, 2.2);
-                float spec = pow(saturate(dot(n, normalize(view + sun.direction))), 90);
+                // A window of sky light on the upper left of the glass, and a thin lower bounce.
+                float3 up = normalize(float3(0, 1, 0) + cross(view, float3(0, 1, 0)) * 0.7 + view * 0.9);
+                float spec = smoothstep(0.945, 0.985, dot(n, up)) * 0.5 + pow(saturate(dot(n, normalize(view + sun.direction))), 260) * 0.8;
+                spec += smoothstep(0.55, 0.8, dot(n, -up + view * 1.0)) * rim * 0.25;
                 float3 light = GutAmbient(n) * 1.1 + sun.color * saturate(dot(n, sun.direction) * 0.5 + 0.5) * 0.8;
                 float veins = pow(saturate(sin(i.o.x * 9 + sin(i.o.y * 7 + i.o.z * 3) * 1.6) * 0.5 + 0.5), 14);
 
                 if (_Side < 0.5)
                 {
-                    float3 c = _Flesh.rgb * (light * 0.55 + _GutGlow.rgb * 0.35) + _Flesh.rgb * veins * 0.35;
-                    return half4(c, lerp(0.62, 0.3, _GutPeek));
+                    // Dark violet glass behind, warm where the little world lights it from inside.
+                    float3 dark = float3(0.035, 0.015, 0.075);
+                    float3 c = dark + _Flesh.rgb * (rim * 0.5 + veins * 0.12) + _GutGlow.rgb * 0.05 * (1 - rim);
+                    return half4(c, 0.86);
                 }
                 if (_Side > 1.5)
                 {
                     float wet = pow(saturate(dot(n, normalize(view + sun.direction))), 40);
-                    float3 c = lerp(_Flesh.rgb * 1.5, _Skin.rgb, i.c.a * 0.5) * (light + 0.25) + veins * _Flesh.rgb * 0.5;
-                    return half4(c + wet * 0.8 + rim * _Skin.rgb * 0.4, 0.97);
+                    float3 c = lerp(_Flesh.rgb * 0.9 + _GutGlow.rgb * 0.25, _Skin.rgb, i.c.a) * (light * 0.75 + 0.1) + veins * _Flesh.rgb * 0.8;
+                    return half4(c + wet * 0.5 + rim * _Skin.rgb * 0.4, 0.97);
                 }
                 float3 s = _Skin.rgb * light + _Skin.rgb * rim * 0.5;
                 float a = lerp(0.07, 0.93, rim);

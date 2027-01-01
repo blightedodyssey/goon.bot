@@ -143,7 +143,7 @@ namespace Gutrot
             if (p < 2)
             {
                 around = (90f + (p == 0 ? 48f : -48f)) * Mathf.Deg2Rad;
-                length = 1.5f; breadth = 0.62f;
+                length = 1.65f; breadth = 0.66f;
                 return;
             }
             around = new[] { 90f, 180f, 234f, 306f, 0f }[p - 2] * Mathf.Deg2Rad;
@@ -182,8 +182,8 @@ namespace Gutrot
                     for (int q = 0; q < PetalCols; q++)
                     {
                         float side = q / (PetalCols - 1f) * 2f - 1f, rim = Mathf.Max(Mathf.Abs(side), t * t);
-                        float ruffle = Mathf.Sin(t * 17f + side * 6f + p * 2f + time * 1.6f) * 0.075f * rim * rim * length * size;
-                        float round = 1f - 0.28f * side * side * t;
+                        float ruffle = Mathf.Sin(t * 11f + side * 3.5f + p * 2f + time * 1.6f) * 0.05f * rim * rim * length * size;
+                        float round = 1f - 0.45f * side * side * t;
                         int i = (p * PetalRows + r) * PetalCols + q;
                         _petalP[i] = pos + sideways * (side * width) + up * (side * side * width * 0.3f + ruffle) - dir * ((1f - round) * length * size * 0.6f);
                         // Hot at the root, the meal's colour outward, with paler veins.

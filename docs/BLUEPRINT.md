@@ -1,5 +1,8 @@
 # Gutrot blueprint
 
+Gutrot is a working title. The project's codename is goon.bot; the real name
+comes later and lives in one place, `PlayerSettings.productName` in `Make.cs`.
+
 Status words: **DECIDED** came from the team. **SUGGESTED** is Claude's idea and
 can be thrown out without asking why.
 
@@ -22,8 +25,9 @@ survive.
   you lose. The boss is the one who raised you.
 - After the loss the game drops into a small, calm, cute beginning. From there
   it slowly gets darker and harder.
-- Death: you burst, the world reshuffles, you keep one digested power at random
-  and restart from your last growth stage.
+- Death: you burst, the world reshuffles, you keep one digested power and
+  restart from your last growth stage. The power is drawn at random from the
+  rarest tier you held in that life.
 - Ending: great accomplishment and a sense of loss, overtaken by fulfilment.
 - Never too easy to beat. Never loses the player in the first 20 to 60 minutes.
 - Length: a full hour of real content, no padding (the jam minimum is 30 min).
@@ -45,6 +49,10 @@ survive.
 - Foods have traits that react with each other. Start with 8 foods.
 - Windows-only release. Replayable seeds and a stage-jump menu for testing.
 - Sealed pods that only open when you spit something at them (slice 1 tries it).
+- Belly variety comes from six traits that change how you move and fight (wet,
+  sharp, alive, hot, heavy, hollow), not from more rooms.
+- The whole loop should fit one uncut 35-second take, for the trailer.
+- The opening loss triggers on the boss's health, not a timer.
 
 ## The loop
 

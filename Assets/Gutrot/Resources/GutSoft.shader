@@ -68,7 +68,10 @@ Shader "Gutrot/Soft"
                 float wrap = saturate(dot(n, sun.direction) * 0.6 + 0.4);
                 float lit = smoothstep(0.12, 0.62, wrap) * lerp(0.15, 1, shade);
                 float3 light = GutAmbient(n) + sun.color * lit + GutOrbLight(i.w, n);
+                if (_Inside > 0) light = light * 0.55 + float3(1.0, 0.66, 0.32) * (0.45 + 0.75 * saturate(n.y));
                 float rim = pow(1 - saturate(dot(n, view)), 3);
+                float thin = _Sway > 0 ? 0.9 : (_Cull < 0.5 ? 0.7 : 0);
+                light += sun.color * shade * thin * pow(saturate(dot(-view, sun.direction)), 3);
                 float3 c = i.c.rgb * (light + rim * _GutSkyTop.rgb * 0.7) + i.c.rgb * i.c.a * 2.6;
                 c += i.c.rgb * rim * _GutRot * 0.7;
                 if (_Inside > 0) return half4(c, 1);

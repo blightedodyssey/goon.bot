@@ -66,8 +66,9 @@ namespace Gutrot
         public bool After(Orb orb)
         {
             float dt = Time.unscaledDeltaTime;
-            _clock += dt;
-            if (_clock > 3f) { _frames++; _worst = Mathf.Max(_worst, dt); if (dt > 1f / 45f) _slow++; }
+            bool settled = _clock > 3f;
+            _clock = Mathf.Min(_clock + dt, _clock + 0.5f);
+            if (settled) { _frames++; _worst = Mathf.Max(_worst, dt); if (dt > 1f / 45f) _slow++; }
             if (_canvas != null && _clock >= _nextShot)
             {
                 _nextShot = _clock + _every;

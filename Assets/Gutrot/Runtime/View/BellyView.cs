@@ -73,8 +73,8 @@ namespace Gutrot
         {
             float k = 1f - Mathf.Exp(-5f * dt);
             float extent = Mathf.Max(1.75f, _map.Extent);
-            _fit = Mathf.Lerp(_fit, 0.8f / extent, k);
-            _offset = Vector3.Lerp(_offset, Vector3.down * 0.2f, k);
+            _fit = Mathf.Lerp(_fit, 0.93f / extent, k);
+            _offset = Vector3.Lerp(_offset, Vector3.down * 0.16f, k);
 
             Vector2 push = Vector2.ClampMagnitude(new Vector2(acceleration.x, acceleration.z) * 0.9f, 16f);
             _tiltSpeed += ((push - _tilt) * 60f - _tiltSpeed * 7f) * dt;

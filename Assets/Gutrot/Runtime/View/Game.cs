@@ -101,13 +101,13 @@ namespace Gutrot
         {
             string hint = "", big = "", small = "";
             bool bigEnough = Growth.CanSwallow(_orb.Radius, Meadow.ToothSize);
-            if (_paused) { big = "resting"; small = "Esc or click: keep eating     R: new world     F10: quit"; }
+            if (_paused) { big = "resting"; small = "Esc or click: keep eating  ·  R: new world  ·  F10: quit"; }
             else if (_finale > 2f && _finale < 6f) { big = "It fits."; small = $"{_orb.Map.Rooms.Count} rooms now live in you"; }
             else if (_finale >= 6f) hint = "R: start again in a new world";
-            else if (_moved < 1.2f) hint = "W A S D to drift     mouse to look";
+            else if (_moved < 1.2f) hint = "W A S D to drift  ·  mouse to look";
             else if (_orb.Swallowed < 3) hint = "hold LEFT MOUSE to turn inside out";
             else if (_orb.Map.Rooms.Count > 4 && !_peeked) hint = "hold TAB to look inside yourself";
-            else if (_orb.Spat == 0 && _orb.Swallowed > 8 || _orb.PodsOpened == 0 && NearPod()) hint = "RIGHT MOUSE to spit your last meal     sealed pods burst";
+            else if (_orb.Spat == 0 && _orb.Swallowed > 8 || _orb.PodsOpened == 0 && NearPod()) hint = "RIGHT MOUSE to spit your last meal  ·  sealed pods burst";
             else if (bigEnough) hint = "the Old Tooth fits now";
 
             float from = Growth.StartRadius, to = Meadow.ToothSize / Growth.Fits;

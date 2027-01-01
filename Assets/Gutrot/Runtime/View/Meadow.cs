@@ -33,6 +33,14 @@ namespace Gutrot
             _pod = Model("Pod", 0) ?? Shapes.Pod();
             Solid("Ground", GroundMesh(), Look.Solid, false);
             Solid("Grass", GrassMesh(), Look.Grass, false);
+            TallGrass();
+            Mesh beast = Model("Beast", 0);
+            if (beast != null)
+            {
+                Transform b = Solid("Beast", beast, Look.Solid, false);
+                b.position = new Vector3(18f, -1f, 98f);
+                b.localScale = Vector3.one * 1.3f;
+            }
             Mesh rib = Model("Rib", 0) ?? Shapes.Rib();
             for (int i = 0; i < 11; i++)
             {
@@ -224,6 +232,25 @@ namespace Gutrot
             return go.transform;
         }
 
+        /// <summary>Thickets of towering blades, thinner near the start and around the tooth so the view stays open.</summary>
+        void TallGrass()
+        {
+            for (int i = 0; i < 2200; i++)
+            {
+                float a = F(0f, 6.28f), d = Mathf.Sqrt(F(0f, 1f)) * (Ground.Edge + 6f);
+                var at = new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
+                float patch = Mathf.PerlinNoise(at.x * 0.06f + 20f, at.z * 0.06f + 50f) + Mathf.Clamp01((d - Ground.Edge + 8f) / 8f) * 0.5f;
+                if (patch < 0.6f || Vector3.Distance(at, Start) < 7f || Vector3.Distance(at, ToothSpot) < 9f) continue;
+                Mesh m = Model("GrassTall", _rng.Next(4));
+                if (m == null) return;
+                at.y = Ground.Height(at) - 0.05f;
+                Transform t = Solid("Tall grass", m, Look.Grass, false);
+                t.position = at;
+                t.rotation = Quaternion.Euler(F(-6f, 6f), F(0f, 360f), F(-6f, 6f));
+                t.localScale = Vector3.one * F(0.6f, 1.15f);
+            }
+        }
+
         static Mesh GroundMesh()
         {
             const int n = 150;
@@ -256,22 +283,22 @@ namespace Gutrot
         Mesh GrassMesh()
         {
             var p = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var uv = new List<Vector2>(); var t = new List<int>();
-            for (int i = 0; i < 9000; i++)
+            for (int i = 0; i < 30000; i++)
             {
                 float a = F(0f, 6.28f), d = Mathf.Sqrt(F(0f, 1f)) * (Ground.Edge + 2f);
                 var at = new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
                 float thick = Mathf.PerlinNoise(at.x * 0.12f + 70f, at.z * 0.12f + 70f);
-                if (thick < F(0.2f, 0.6f)) continue;
+                if (thick < F(0.12f, 0.55f)) continue;
                 at.y = Ground.Height(at);
                 Vector3 up = Ground.Normal(at);
-                for (int b = 0; b < 4; b++)
+                for (int b = 0; b < 3; b++)
                 {
-                    float h = F(0.14f, 0.34f) * (0.6f + thick), turn = F(0f, 6.28f);
+                    float h = F(0.16f, 0.5f) * (0.5f + thick), turn = F(0f, 6.28f);
                     var side = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn));
                     Vector3 foot = at + side * F(0.02f, 0.16f);
                     var lean = new Vector3(F(-0.1f, 0.1f), h, F(-0.1f, 0.1f));
                     int s = p.Count;
-                    p.Add(foot - side * 0.022f); p.Add(foot + side * 0.022f); p.Add(foot + lean);
+                    p.Add(foot - side * 0.028f); p.Add(foot + side * 0.028f); p.Add(foot + lean);
                     Color low = MeshKit.Tone(Look.MossDeep), top = MeshKit.Tone(Color.Lerp(Look.Moss, Look.Leaf, F(0.1f, 0.6f)));
                     c.Add(low); c.Add(low); c.Add(top);
                     for (int q = 0; q < 3; q++) n.Add(up);
