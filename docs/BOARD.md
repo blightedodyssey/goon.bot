@@ -35,3 +35,14 @@ things you swallowed, with our own layouts. You are not the orb in there. Who go
 A finished game of 1 to 3 hours that is never the same twice and worth playing again after the ending. Every feature answers three questions: does it help finish the game, does it look like the paintings, does it make the next run different?
 
 What changes each run: what you ate outside decides which rooms, creatures and traps the dungeon is made of; the boss is fused from those same creatures, so its parts and attacks differ; the weapons you find; the power you keep after death. What changes after the ending: it has to open something new, not only repeat harder.
+
+## The calendar
+Complete and rough by January 15, polish, fixes and testing until January 28. Until the 15th nothing gets polished that is not in the way.
+
+| Days | Done when |
+|---|---|
+| Jan 1 to 3 | One arena fight that is fun |
+| Jan 4 to 6 | Dungeon 1 playable from first room to boss |
+| Jan 7 to 11 | Dungeons 2 to 5, one every day or so |
+| Jan 12 to 13 | The outside feeds the dungeons, story and ending in |
+| Jan 14 to 15 | Whole game playable start to finish, what opens after the ending |
