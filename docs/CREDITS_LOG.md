@@ -17,6 +17,9 @@ Kept up to date with every commit, because the jam requires disclosure.
 | 2027-01-01 | Grok Build, Grok 4.7 (xAI) | First version of the painted belly (`GutBelly.shader`, `DiveWorld.cs`, `DiveParts.cs`), then edited |
 | 2027-01-01 | Grok image tools (xAI) | The paintings in `Resources/Paint`. The creatures and petals were edited from our own Gemini concept pictures |
 | 2027-01-01 | DeepSeek V4.1 Flash via OpenCode | First version of `Showcase.cs`, `Card.cs`, `GutCard.shader` and the painted sky and ground, then edited |
+| 2027-01-01 | Grok image tools (xAI) | The man's 26 painted moves, front and back (`Resources/Paint/man_*`), cut by our own `tools/strips.py` |
+| 2027-01-01 | Grok Build, Grok 4.7 (xAI) | First versions of his moves, weapons and Tooth's fight; grey models of five rooms |
+| 2027-01-01 | DeepSeek V4.1 Flash via OpenCode | Visual fixes of the dungeon, grey test room, wiring of the painted moves |
 
 ## Assets
 
