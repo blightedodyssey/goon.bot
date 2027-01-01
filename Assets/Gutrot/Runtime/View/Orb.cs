@@ -29,7 +29,8 @@ namespace Gutrot
         readonly List<Meal> _caught = new List<Meal>();
         OrbSkin _skin;
         BellyView _belly;
-        Transform _body, _shadow;
+        Transform _body, _shadow, _rider;
+        Vector3 _riderLag;
         Meadow _meadow;
         float _bulk = Growth.StartBulk, _hover, _hoverSpeed, _stretch = 1f, _stretchSpeed, _bulge = 2f, _spitPulse, _spitWait, _glow, _strain, _jelly;
         Vector3 _lastVelocity;
@@ -45,6 +46,16 @@ namespace Gutrot
             _belly = new GameObject("Belly").AddComponent<BellyView>();
             _belly.transform.SetParent(transform, false);
             _belly.Build(Map);
+
+            // The seedling from the concept pictures: one small survivor holding on to your outside.
+            Mesh seedling = Meadow.Model("Seedling", 0);
+            if (seedling != null)
+            {
+                _rider = new GameObject("Seedling").transform;
+                _rider.SetParent(transform, false);
+                _rider.gameObject.AddComponent<MeshFilter>().sharedMesh = seedling;
+                _rider.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Look.Solid;
+            }
 
             // The see-through skin casts no shadow, so a hidden ball does it.
             _shadow = GameObject.CreatePrimitive(PrimitiveType.Sphere).transform;
@@ -342,7 +353,20 @@ namespace Gutrot
             _skin.BulgeAt = _bulge;
             _skin.Jelly = _jelly + _strain * 0.03f;
             _skin.Lift = Mathf.Clamp01(speed);
+            _skin.Tuck = peek;
             _skin.Refresh(dt);
+
+            if (_rider != null)
+            {
+                // It holds on behind and to the right, and gets dragged when you move off quickly.
+                _riderLag = Vector3.Lerp(_riderLag, Velocity, 1f - Mathf.Exp(-4f * dt));
+                var flat = Quaternion.LookRotation(new Vector3(Face.x, 0f, Face.z));
+                Vector3 side = (flat * new Vector3(0.8f, -0.25f, -0.55f) - (Velocity - _riderLag) * (0.05f / Radius)).normalized;
+                float hold = 1.02f + 0.26f + _jelly * 0.5f;
+                _rider.position = Position + side * (Radius * hold);
+                _rider.rotation = Quaternion.LookRotation(-side) * Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 2.7f) * 6f);
+                _rider.localScale = Vector3.one * (Radius * 0.24f * (1f - peek));
+            }
 
             Vector3 push = dt > 0f ? (Velocity - _lastVelocity) / dt : Vector3.zero;
             _lastVelocity = Velocity;

@@ -38,7 +38,7 @@ namespace Gutrot
             if (beast != null)
             {
                 Transform b = Solid("Beast", beast, Look.Solid, false);
-                b.position = new Vector3(18f, -1f, 98f);
+                b.position = new Vector3(10f, -3f, 104f);
                 b.localScale = Vector3.one * 1.3f;
             }
             Mesh rib = Model("Rib", 0) ?? Shapes.Rib();
@@ -100,7 +100,7 @@ namespace Gutrot
         }
 
         /// <summary>A Blender model if there is one, otherwise null so the code-made shape is used.</summary>
-        static Mesh Model(string name, int variant)
+        public static Mesh Model(string name, int variant)
         {
             foreach (Mesh m in Resources.LoadAll<Mesh>("Models/" + name))
                 if (m.name == name + "_" + variant) return m;

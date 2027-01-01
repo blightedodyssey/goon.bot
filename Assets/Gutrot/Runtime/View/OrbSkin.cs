@@ -13,6 +13,8 @@ namespace Gutrot
         /// <summary>0 to 1 while a meal travels from the lips to the back; anything else is no bulge.</summary>
         public float BulgeAt = -1f;
         public float BulgeSize, Jelly, Lift;
+        /// <summary>1 tucks the petals away so they do not cover the belly when you look inside.</summary>
+        public float Tuck;
 
         readonly float[] _petalSize = new float[Petals], _petalGoal = new float[Petals], _petalSpeed = new float[Petals];
         readonly Color[] _petalColour = new Color[Petals];
@@ -159,7 +161,7 @@ namespace Gutrot
                 // A springy size, so a regrown petal overshoots and settles.
                 _petalSpeed[p] += ((_petalGoal[p] - _petalSize[p]) * 160f - _petalSpeed[p] * 13f) * dt;
                 _petalSize[p] = Mathf.Max(0f, _petalSize[p] + _petalSpeed[p] * dt);
-                float size = _petalSize[p];
+                float size = _petalSize[p] * (1f - 0.6f * Tuck);
                 Plan(p, out float around, out float length, out float breadth);
                 bool wing = p < 2;
 
@@ -178,7 +180,7 @@ namespace Gutrot
                     float curl = lift - t * t * 0.8f * (1f - Openness * 0.7f);
                     Vector3 dir = back * Mathf.Cos(curl) + normal * Mathf.Sin(curl);
                     Vector3 up = normal * Mathf.Cos(curl) - back * Mathf.Sin(curl);
-                    float width = (0.08f + breadth * Mathf.Sin(Mathf.PI * Mathf.Pow(t, 1.25f) * 0.86f)) * size;
+                    float width = (0.08f + breadth * Mathf.Sin(Mathf.PI * Mathf.Pow(t, 1.15f) * 0.95f)) * size;
                     for (int q = 0; q < PetalCols; q++)
                     {
                         float side = q / (PetalCols - 1f) * 2f - 1f, rim = Mathf.Max(Mathf.Abs(side), t * t);

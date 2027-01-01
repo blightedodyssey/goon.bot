@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ./build.sh setup|test|linux|windows
-# Everything but setup runs in its own mirror of the project, so "./build.sh test & ./build.sh linux & wait" works.
+# Each runs in its own mirror of the project, so "./build.sh test & ./build.sh linux & wait" works.
 set -euo pipefail
 cd "$(dirname "$0")"
 UNITY=${UNITY:-$HOME/Unity/Hub/Editor/$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt)/Editor/Unity}
@@ -12,16 +12,17 @@ results=$PWD/TestResults/edit.xml
 main=$PWD
 project=$main
 # SKIP="path ..." leaves unfinished folders out, e.g. SKIP="Assets/Gutrot/Shell" ./build.sh linux
-if [ "$what" != setup ]; then project=${XDG_CACHE_HOME:-$HOME/.cache}/gutrot-$what; fi
+mirror=$what; [ "$what" = setup ] && mirror=linux
+project=${XDG_CACHE_HOME:-$HOME/.cache}/gutrot-$mirror
 mkdir -p "$project"
-exec 9>"Logs/$what.lock"
+exec 9>"Logs/$mirror.lock"
 flock 9
 if [ "$project" != "$main" ]; then
   [ -d "$project/Library" ] || cp -r --reflink=auto Library "$project/Library"
   skip=()
   for s in ${SKIP:-}; do skip+=(--exclude="/$s"); done
   rsync -a --delete --delete-excluded "${skip[@]}" Assets Packages ProjectSettings "$project/"
-  rm -f "$results"
+  [ "$what" = test ] && rm -f "$results" || true
 fi
 args=(-batchmode -projectPath "$project" -logFile "$log")
 case $what in
@@ -36,6 +37,7 @@ ok=0
 "$UNITY" "${args[@]}" || ok=$?
 if [ "$project" != "$main" ]; then  # keep the ids Unity gave to new files
   rsync -a --ignore-existing --include='*/' --include='*.meta' --exclude='*' --prune-empty-dirs "$project/Assets" "$main/"
+  if [ "$what" = setup ]; then rsync -a "${skip[@]}" "$project/Assets" "$project/ProjectSettings" "$main/"; fi
 fi
 grep -hE 'error CS[0-9]+|Shader error|^MAKE:' "$log" | sort -u | head -30 || true
 if [ "$what" = test ] && [ -f TestResults/edit.xml ]; then

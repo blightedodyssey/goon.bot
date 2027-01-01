@@ -78,19 +78,24 @@ namespace Gutrot
 
             var volume = new GameObject("Post").AddComponent<Volume>();
             volume.transform.SetParent(parent);
-            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            volume.sharedProfile = Resources.Load<VolumeProfile>("Post");
+        }
+
+        /// <summary>The camera effects. Setup in the Editor saves these as an asset.</summary>
+        public static void FillPost(VolumeProfile profile)
+        {
             profile.Add<Tonemapping>().mode.Override(TonemappingMode.Neutral);
             var bloom = profile.Add<Bloom>();
-            bloom.intensity.Override(0.45f);
-            bloom.threshold.Override(1.1f);
+            bloom.intensity.Override(0.7f);
+            bloom.threshold.Override(0.95f);
             bloom.scatter.Override(0.6f);
             var vignette = profile.Add<Vignette>();
             vignette.intensity.Override(0.22f);
             vignette.color.Override(Night);
             var grade = profile.Add<ColorAdjustments>();
-            grade.saturation.Override(10f);
-            grade.contrast.Override(8f);
-            volume.profile = profile;
+            grade.saturation.Override(16f);
+            grade.postExposure.Override(0.18f);
+            grade.contrast.Override(18f);
         }
 
         static Light _sun;
@@ -103,9 +108,9 @@ namespace Gutrot
             Sky("_GutSkyLow", new Color(0.3f, 0.36f, 0.44f), 0.9f, new Color(0.03f, 0.05f, 0.07f), 0.5f, rot);
             Sky("_GutSkyHigh", High, 1f, new Color(0.01f, 0.015f, 0.025f), 1f, rot);
             Color fog = Color.Lerp(Haze.linear, new Color(0.03f, 0.06f, 0.08f).linear, rot);
-            Shader.SetGlobalVector("_GutFog", new Vector4(fog.r, fog.g, fog.b, Mathf.Lerp(0.0125f, 0.022f, rot)));
+            Shader.SetGlobalVector("_GutFog", new Vector4(fog.r, fog.g, fog.b, Mathf.Lerp(0.0068f, 0.016f, rot)));
             Shader.SetGlobalFloat("_GutRot", rot);
-            _sun.intensity = Mathf.Lerp(1.25f, 0.06f, rot);
+            _sun.intensity = Mathf.Lerp(1.9f, 0.06f, rot);
         }
 
         static void Sky(string name, Color fresh, float freshLight, Color rotten, float rottenLight, float rot) =>

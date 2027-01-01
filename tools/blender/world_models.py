@@ -78,7 +78,7 @@ LID = [(-35.6, 12.4), (-33.4, 10.3), (-30.4, 9.5), (-27.4, 10.3), (-25.0, 12.6)]
 MOUTH = [(-55.5, 3.6), (-50, 3.1), (-44, 3.5), (-38, 3.4), (-33.5, 4.8), (-31.8, 6.6)]
 CRACKS = [[(-15, 16), (-12.5, 12.5), (-13.5, 9), (-10.5, 5)], [(2, 21), (4, 16.5), (1.5, 12), (4.5, 7)],
           [(4, 16.5), (8, 14), (9, 10.5)], [(17, 18), (16, 13.5), (19, 9.5), (17.5, 5)], [(19, 9.5), (23, 7.5)],
-          [(31, 15), (33, 11), (31, 7), (33.5, 3.5)], [(46, 7.5), (45, 4.5), (47, 2)], [(-21, 20), (-20, 16.5), (-22, 14)]]
+          [(31, 15), (33, 11), (31, 7), (33.5, 3.5)], [(46, 7.5), (45, 4.5), (47, 2)]]
 
 
 def beast(_):
@@ -87,8 +87,8 @@ def beast(_):
     P = np.stack(np.meshgrid(*axes, indexing='ij'), -1)
     parts = [  # centre, radii, turn, tilt, softness
         ((-26, 9, -3), (12, 10, 9.5), 0.15, 0, 4),            # skull
-        ((-41, 6.2, -6.5), (13, 6.6, 7), 0.15, 0.10, 6),      # long muzzle
-        ((-52.5, 5.9, -8), (6, 5.6, 6.4), 0, 0, 4),           # heavy soft nose
+        ((-41, 7.0, -6.5), (13, 7.8, 7), 0.15, 0.10, 6),      # long muzzle
+        ((-51.5, 6.8, -8), (7, 6.9, 6.8), 0, 0, 4),           # heavy soft nose
         ((-33, 3.6, -7.5), (11, 4, 7), 0.1, 0, 4),            # jowl
         ((-31, 16.2, -7.5), (7, 2.6, 4), 0.15, 0.16, 3.5),    # brow
         ((-9, 11, 2), (15, 11, 10), 0, -0.1, 7),              # neck
@@ -108,8 +108,8 @@ def beast(_):
         D = d if D is None else smin(D, d, k)
     D = -smin(-D, ellipsoid(P, EYE + V((0.2, 0.2, -1.5)), (7.2, 5, 3.4), 0.15), 2)             # socket
     D = smin(D, ellipsoid(P, EYE + V((0.2, -0.3, 2.6)), (5.2, 4.2, 4.0), 0.15), 0.8)           # closed lid
-    D = smin(D, ellipsoid(P, (-16.5, 13.2, -9.2), (3.6, 8.2, 1.9), 0.5, 0.42), 1.0)            # folded ear
-    D = -smin(-D, ellipsoid(P, (-53.6, 7.2, -14.4), (2.1, 1.25, 2.0), 0, 0.45), 0.8)           # nostril
+    D = smin(D, ellipsoid(P, (-16.0, 12.6, -10.4), (4.2, 8.8, 2.0), 0.4, 0.42), 1.0)            # folded ear
+    D = -smin(-D, ellipsoid(P, (-53.0, 8.6, -14.4), (2.1, 1.25, 2.0), 0, 0.45), 0.8)           # nostril
     D = np.maximum(D, -P[..., 1])
     vs, faces = nets(D, lo, step)
 
@@ -117,7 +117,6 @@ def beast(_):
     me.from_pydata([tuple(v) for v in vs], [], faces)
     me.update()
     normals = [v.normal.copy() for v in me.vertices]
-    weight = []
     for v, n in zip(me.vertices, normals):  # the further back, the more it is just mountains
         p = v.co
         wild = smooth(-14, 6, p.x) * smooth(0.5, 5, p.y)
@@ -130,21 +129,14 @@ def beast(_):
         v.co.y += wild * crest * 3.2 * max(0, ridge - 0.45)
         if p.y < 0.3:
             v.co.y = 0
-        face = 1 - smooth(-20, -8, p.x)
-        weight.append(clamp(0.25 + 0.45 * smooth(-0.3, 0.5, -n.z) + 0.5 * face * smooth(0, 0.4, -n.z)
-                            + 0.4 * (1 - smooth(5, 9, (p - EYE).length))))
     lo_, hi_ = [[f(v.co[i] for v in me.vertices) for i in range(3)] for f in (min, max)]
     for v in me.vertices:
         v.co = V((-60 + 120 * (v.co.x - lo_[0]) / (hi_[0] - lo_[0]), 25.6 * v.co.y / hi_[1], v.co.z))
 
     ob = bpy.data.objects.new("tmp", me)
     bpy.context.scene.collection.objects.link(ob)
-    g = ob.vertex_groups.new(name="keep")
-    for i, w in enumerate(weight):
-        g.add([i], w, 'REPLACE')
     m = ob.modifiers.new("d", 'DECIMATE')
-    tris = sum(len(p.vertices) - 2 for p in me.polygons)
-    m.ratio, m.vertex_group, m.invert_vertex_group, m.vertex_group_factor = 4700 / tris, "keep", True, 1.5
+    m.ratio = 5250 / sum(len(p.vertices) - 2 for p in me.polygons)
     low = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
     norm = {tuple(round(c, 3) for c in v.co): v.normal.copy() for v in low.vertices}
 
@@ -154,13 +146,13 @@ def beast(_):
         hide = mix(mix(SLATE_DARK, PLUM, 0.35), mix(SLATE, CORAL, 0.18), 0.45 + 0.9 * nz(p, 0.16, 3))
         hide = mix(hide, mix(SLATE, BONE, 0.3), 0.6 * (1 - smooth(-54, -40, p.x)))  # paler nose
         green = mix(MOSS, MOSS_PALE, smooth(8, 24, p.y) * 0.6 + 0.9 * nz(p, 0.2, 7))
-        c = mix(hide, green, smooth(0.15, 0.65, n.y + 0.55 * nz(p, 0.22, 1) + 0.15 * wild) * (0.55 + 0.45 * wild))
+        c = mix(hide, green, smooth(0.0, 0.5, n.y + 0.55 * nz(p, 0.22, 1) + 0.15 * wild) * (0.7 + 0.3 * wild))
         c = mix(c, MOSS_DEEP, 0.6 * (1 - smooth(0, 5, p.y)))
         e = V(((p.x - EYE.x) / 5.4, (p.y - EYE.y) / 4.4, 0)).length
         if p.z < -4:
-            c = mix(c, mix(SLATE, CORAL, 0.35) * 1.15, 1 - smooth(0.75, 1.0, e))
+            c = mix(c, mix(SLATE, CORAL, 0.16) * 1.1, 0.8 - 0.8 * smooth(0.7, 1.0, e))
             c = mix(c, NIGHT, 0.65 * smooth(0.8, 1.05, e) * (1 - smooth(1.15, 1.6, e)))
-            nose = V(((p.x + 53.6) / 2.3, (p.y - 7.2) / 1.5, 0)).length
+            nose = V(((p.x + 53.0) / 2.3, (p.y - 8.4) / 1.5, 0)).length
             c = mix(c, NIGHT * 0.3, 1 - smooth(0.75, 1.25, nose))
         return tone(c)
     k = World()
@@ -179,13 +171,12 @@ def beast(_):
             return
         k.tube(lambda t: curve(on, t), lambda t: r * (0.35 + 0.65 * sin(pi * t)), color, steps, sides)
     dark = tone(NIGHT, 0, 0.35)
-    line(LID, 0.5, dark, 12, 4, 0.2)
-    line([(-37.5, 14.2), (-34, 16.0), (-30, 16.4), (-26, 15.6), (-23.6, 13.4)], 0.42, tone(mix(SLATE_DARK, NIGHT, 0.5)), 10, 4)
-    for x, y, dx in ((-34.2, 10.8, -1.3), (-32.2, 9.8, -0.8), (-30.2, 9.5, -0.1), (-28.3, 9.9, 0.7), (-26.5, 11.0, 1.3)):
-        line([(x, y), (x + dx * 0.5, y - 1.2), (x + dx, y - 1.9)], 0.26, dark, 2, 3, 0.5)
+    line(LID, 0.4, dark, 12, 4, 0.2)
+    for x, y, dx in ((-34.0, 10.7, -0.7), (-32.2, 9.8, -0.4), (-30.2, 9.5, 0), (-28.3, 9.9, 0.4), (-26.7, 10.9, 0.7)):
+        line([(x, y), (x + dx * 0.5, y - 0.6), (x + dx, y - 1.1)], 0.3, tone(MOSS_DEEP * 0.6), 2, 3, 0.3)
     line(MOUTH, 0.42, dark, 14, 4)
     for i, c in enumerate(CRACKS):
-        line(c, 0.34, tone(mix(CRACK, NIGHT, 0.55), 0.06 + 0.03 * (i % 4)), 7, 3)
+        line(c, 0.24, tone(mix(CRACK, PLUM, 0.5) * 0.17, 0.06 + 0.03 * (i % 4)), 7, 3)
 
     rnd, trees = random.Random(5), 0
     while trees < 42:  # tiny round trees, only there to say how big this is
@@ -244,7 +235,7 @@ def grass_tall(v):
     for b in range(n):
         a = b * 2.39996 + v + rnd.uniform(-0.3, 0.3)
         out = polar(a, 1)
-        root = out * (0.10 + 0.32 * (b / n) ** 0.5)
+        root = out * (0.12 + 0.55 * (b / n) ** 0.6)
         tall = top * (1 - 0.45 * (b / (n - 1))) * rnd.uniform(0.94, 1.0)
         droop = b % 3 == 1 or (v == 2 and b == 0)
         lean = rnd.uniform(0.35, 0.6) * tall * (0.3 if b == 0 and not droop else 0.55)
@@ -254,23 +245,23 @@ def grass_tall(v):
         else:
             path = [root, root + out * lean * 0.12 + UP * tall * 0.36, root + out * lean * 0.45 + UP * tall * 0.72, root + out * lean + UP * tall]
         segs = 6 if droop else 5
-        wide = rnd.uniform(0.15, 0.2) * (0.75 + tall / 12)
+        wide = rnd.uniform(0.19, 0.25) * (0.75 + tall / 12)
         twist = rnd.uniform(-0.5, 0.5)
         rim = mix(CORAL, VIOLET, rnd.random() * 0.7)
         shade = rnd.uniform(0.8, 1.15)
         verts, cols, norms, vs = [], [], [], []
         for i in range(segs + 1):
-            t = i / segs
+            t = (i / segs) ** (0.78 if droop else 1)
             p = curve(path, t)
             d = (curve(path, min(1, t + 0.02)) - curve(path, max(0, t - 0.02))).normalized()
             side = Quaternion(d, twist * t) @ out.cross(UP).normalized()
             face = side.cross(d).normalized()
             if face.y < 0:
                 face = -face
-            w = wide * (0.62 + 0.38 * sin(pi * min(1, t * 1.5))) * (1 - t ** 2.6)
-            mid = mix(MOSS_DEEP * 0.3, mix(MOSS, _hex(0xB7C94B), 0.22), smooth(0.0, 0.8, t)) * shade
-            edge = mix(mid * 0.85, rim, 0.38 * smooth(0.35, 1.0, t))
-            row = [(p, mid * 1.15)] if i == segs else [(p - side * w, edge), (p - face * w * 0.45, mid * 0.7), (p + side * w, edge)]
+            w = wide * (0.62 + 0.38 * sin(pi * min(1, t * 1.5))) * (1 - t ** (4 if droop else 3))
+            mid = mix(MOSS_DEEP * 0.35, mix(MOSS, LEAF, 0.3) * 1.15, smooth(-0.05, 0.65, t)) * shade
+            edge = mix(mid * 0.85, rim, 0.34 * smooth(0.45, 1.0, t))
+            row = [(p, mid * 1.15)] if i == segs else [(p - side * w, edge), (p - face * w * (0.75 if droop else 0.5) * min(1, t * 4), mid * 0.7), (p + side * w, edge)]
             for j, (q, c) in enumerate(row):
                 verts.append(q)
                 cols.append(c)
@@ -292,7 +283,7 @@ def grass_tall(v):
             drops += 1
             tip, r = V(path[-1]), 0.085 + 0.02 * (b % 2)
             at = tip - UP * r * 1.3
-            k.rev([(0, -1), (0.85, -0.45), (0.7, 0.35), (0, 1.5)], 6,
+            k.rev([(0, -1), (0.85, -0.45), (0.7, 0.35), (0, 1.5)], 5,
                   lambda p, t: tone(mix(WATER, WHITE, 0.35 + 0.4 * t), 0.25), lambda p: at + p * r)
             k.tag(1.0, lambda p: p - at)
     return k
@@ -302,7 +293,7 @@ def seedling(_):
     """Thistle fluff with a face. It holds on with two twigs."""
     k = World()
     warm, pale = mix(BONE, _hex(0xC98F8A), 0.45), mix(BONE, WHITE, 0.45)
-    k.ball((0, 0, 0), 0.66, tone(warm * 0.8), 10, 5)
+    k.ball((0, 0, 0), 0.69, tone(mix(warm, pale, 0.5), 0.05), 9, 5)
     k.tag(0, lambda p: V(p))
     eyes = [V((s * 0.27, 0.10, 0.80)) for s in (-1, 1)]
     rnd = random.Random(3)
@@ -314,14 +305,14 @@ def seedling(_):
         side = d.cross(V((0.3, 1, 0.2))).normalized()
         up = side.cross(d)
         sweep = (V((rnd.uniform(-1, 1), rnd.uniform(-1, 0.6), rnd.uniform(-1, 1))) * 0.11 + V((0, -0.05, -0.03)))
-        w = 0.085
+        w = 0.074
         ring = [d * 0.6 + (side * cos(a) + up * sin(a)) * w for a in (q * TAU / 3 + i for q in range(3))]
         tip = d * (0.66 + size) + sweep * (0.4 + 0.6 * face)
         base = len(k.verts)
         under = 0.84 + 0.16 * smooth(-0.8, 0.3, d.y)
         k.verts += ring + [tip]
         k.faces += [(base + q, base + 3, base + (q + 1) % 3) for q in range(3)]
-        k.cols += [tone(warm * under * 0.85)] * 3 + [tone(pale * under, 0.06)]
+        k.cols += [tone(mix(warm, pale, 0.25) * under)] * 3 + [tone(pale * under, 0.06)]
         k.tag(0, lambda p: V(p).normalized() + d)
     for e in eyes:
         k.ball(e, (0.115, 0.135, 0.09), tone(NIGHT, 0, 0.25), 8, 4)
@@ -368,7 +359,7 @@ def sheet(objs, path):
     sc.world = bpy.data.worlds.new("W")
     sc.world.use_nodes = True
     bg = next(n for n in sc.world.node_tree.nodes if n.type == 'BACKGROUND')
-    bg.inputs[0].default_value = (*mix(CORAL, VIOLET, 0.45), 1)
+    bg.inputs[0].default_value = (*mix(mix(CORAL, VIOLET, 0.5), SLATE, 0.55), 1)
     bg.inputs[1].default_value = 0.8
     sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", 'SUN'))
     sun.data.energy, sun.data.color, sun.data.angle = 3.5, (1, 0.76, 0.58), 0.1
@@ -408,8 +399,8 @@ def sheet(objs, path):
     small = [by[f"GrassTall_{i}"] for i in range(4)] + [by["Seedling_0"]]
     for o in small:
         o.hide_render = True
-    cam.data.lens, cam.data.clip_end = 26, 500
-    cam.location, cam.rotation_euler = (0, 85, 5), (pi / 2 + 0.06, 0, pi)
+    cam.data.lens, cam.data.clip_end = 21, 500
+    cam.location, cam.rotation_euler = (0, 90, 5), (pi / 2 + 0.06, 0, pi)
     top = shot((1800, 800), path + ".a.png")
     for o in extra + [by["Beast_0"]]:
         o.hide_render = True

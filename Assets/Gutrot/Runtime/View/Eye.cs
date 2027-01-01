@@ -7,7 +7,7 @@ namespace Gutrot
     {
         public float Yaw { get; private set; }
         public float Peek { get; private set; }
-        float _pitch = 20f, _swing, _shake, _distance = 3.6f, _finale;
+        float _pitch = 13f, _swing, _shake, _distance = 3.6f, _finale;
         Vector3 _follow;
         Camera _cam;
 

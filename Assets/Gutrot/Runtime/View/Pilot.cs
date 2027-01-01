@@ -14,7 +14,7 @@ namespace Gutrot
         readonly float _every;
         RenderTexture _canvas;
         Camera _cam;
-        float _clock, _nextShot = 0.4f, _stuck, _spitAt = 9f, _worst;
+        float _clock, _nextShot = 1f, _stuck, _spitAt = 9f, _worst;
         int _shot, _frames, _slow;
         Vector3 _was;
 

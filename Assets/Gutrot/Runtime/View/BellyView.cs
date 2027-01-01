@@ -72,9 +72,14 @@ namespace Gutrot
         public void Tick(float dt, Vector3 acceleration, float peek)
         {
             float k = 1f - Mathf.Exp(-5f * dt);
-            float extent = Mathf.Max(1.75f, _map.Extent);
-            _fit = Mathf.Lerp(_fit, 0.93f / extent, k);
-            _offset = Vector3.Lerp(_offset, Vector3.down * 0.16f, k);
+            // The map grows to one side or the other, so keep its middle, not its first room, in the middle of the orb.
+            Vector3 low = Vector3.zero, high = Vector3.zero;
+            foreach (Room r in _map.Rooms) { low = Vector3.Min(low, r.Cell.Centre); high = Vector3.Max(high, r.Cell.Centre); }
+            Vector3 middle = (low + high) * 0.5f;
+            float extent = 0.75f;
+            foreach (Room r in _map.Rooms) extent = Mathf.Max(extent, (r.Cell.Centre - middle).magnitude);
+            _fit = Mathf.Lerp(_fit, 0.9f / (extent + 1f), k);
+            _offset = Vector3.Lerp(_offset, Vector3.down * 0.14f - middle * _fit, k);
 
             Vector2 push = Vector2.ClampMagnitude(new Vector2(acceleration.x, acceleration.z) * 0.9f, 16f);
             _tiltSpeed += ((push - _tilt) * 60f - _tiltSpeed * 7f) * dt;

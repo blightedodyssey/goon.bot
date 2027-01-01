@@ -54,12 +54,13 @@ namespace Gutrot.Tests
         }
 
         [Test]
-        public void TheRimRisesSteeply()
+        public void TheRimRisesSoftlySoTheHorizonShows()
         {
             for (float a = 0f; a < 6.28f; a += 0.2f)
             {
                 var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                Assert.Greater(Ground.Height(d * Ground.Edge), Ground.Height(d * (Ground.Edge - 8f)) + 1f);
+                float noRim = Ground.Height(d * (Ground.Edge + 14f)) - Ground.Height(d * (Ground.Edge - 8f));
+                Assert.That(noRim, Is.InRange(2f, 9f));
             }
         }
     }

@@ -13,7 +13,7 @@ namespace Gutrot
                     + Mathf.Sin((x + z) * 0.23f) * 0.28f
                     + Mathf.Sin(x * 0.41f - z * 0.37f) * 0.1f;
             float over = Mathf.Sqrt(x * x + z * z) - (Edge - 8f);
-            return over > 0f ? h + over * over * 0.055f : h;
+            return over > 0f ? h + over * over * 0.011f : h;
         }
 
         public static float Height(Vector3 p) => Height(p.x, p.z);

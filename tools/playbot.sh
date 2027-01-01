@@ -14,7 +14,7 @@ start() { # chip-prefix log extra...
   omarchy agent computer launch "${cmd[@]}" > "$log.launch" 2>&1 &
 }
 start "prime-run" "$out/mx150.log" -seed "$seed" -shots "$out" -every 2
-start "" "$out/intel.log" -seed "$((seed + 1))"
+start "" "$out/intel.log" -seed "$((seed + 1))" -shots "$out/intel" -every 9
 for _ in $(seq $((secs + 40))); do
   sleep 1
   [ "$(cat "$out"/*.log 2>/dev/null | grep -c '^PILOT')" = 2 ] && break

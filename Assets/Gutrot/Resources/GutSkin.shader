@@ -45,7 +45,7 @@ Shader "Gutrot/Skin"
                 float rim = pow(1 - facing, 2.2);
                 // A window of sky light on the upper left of the glass, and a thin lower bounce.
                 float3 up = normalize(float3(0, 1, 0) + cross(view, float3(0, 1, 0)) * 0.7 + view * 0.9);
-                float spec = smoothstep(0.945, 0.985, dot(n, up)) * 0.5 + pow(saturate(dot(n, normalize(view + sun.direction))), 260) * 0.8;
+                float spec = smoothstep(0.972, 0.992, dot(n, up)) * 0.4 + pow(saturate(dot(n, normalize(view + sun.direction))), 260) * 0.8;
                 spec += smoothstep(0.55, 0.8, dot(n, -up + view * 1.0)) * rim * 0.25;
                 float3 light = GutAmbient(n) * 1.1 + sun.color * saturate(dot(n, sun.direction) * 0.5 + 0.5) * 0.8;
                 float veins = pow(saturate(sin(i.o.x * 9 + sin(i.o.y * 7 + i.o.z * 3) * 1.6) * 0.5 + 0.5), 14);
@@ -55,7 +55,7 @@ Shader "Gutrot/Skin"
                     // Dark violet glass behind, warm where the little world lights it from inside.
                     float3 dark = float3(0.035, 0.015, 0.075);
                     float3 c = dark + _Flesh.rgb * (rim * 0.5 + veins * 0.12) + _GutGlow.rgb * 0.05 * (1 - rim);
-                    return half4(c, 0.86);
+                    return half4(c, 0.93);
                 }
                 if (_Side > 1.5)
                 {
@@ -64,7 +64,7 @@ Shader "Gutrot/Skin"
                     return half4(c + wet * 0.5 + rim * _Skin.rgb * 0.4, 0.97);
                 }
                 float3 s = _Skin.rgb * light + _Skin.rgb * rim * 0.5;
-                float a = lerp(0.07, 0.93, rim);
+                float a = lerp(0.04, 0.85, rim);
                 a = lerp(a, a * 0.4, _GutPeek);
                 return half4(s + spec * 1.6, saturate(a + spec));
             }

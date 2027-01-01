@@ -5,6 +5,7 @@ using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
 
@@ -59,6 +60,14 @@ namespace Gutrot.EditorTools
             panel.referenceResolution = new Vector2Int(1600, 900);
             panel.match = 1f;
             EditorUtility.SetDirty(panel);
+
+            // A saved profile, because URP drops effects from the build that no profile asset uses.
+            AssetDatabase.DeleteAsset(Res + "Post.asset");
+            var post = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(post, Res + "Post.asset");
+            Look.FillPost(post);
+            foreach (VolumeComponent c in post.components) AssetDatabase.AddObjectToAsset(c, post);
+            EditorUtility.SetDirty(post);
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             new GameObject("Gutrot").AddComponent<Game>();
