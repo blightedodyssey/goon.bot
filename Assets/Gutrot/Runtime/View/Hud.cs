@@ -30,11 +30,11 @@ namespace Gutrot
             _cover.style.opacity = 0;
 
             _hint = Text(root, 26, Look.Butter);
-            Place(_hint, 0, 0, StyleKeyword.Auto, 54);
+            Plate(_hint, StyleKeyword.Auto, 54);
             _big = Text(root, 64, Look.Butter);
             Place(_big, 0, 0, Length.Percent(9), StyleKeyword.Auto);
             _small = Text(root, 26, Look.Bone);
-            Place(_small, 0, 0, Length.Percent(20), StyleKeyword.Auto);
+            Plate(_small, Length.Percent(20), StyleKeyword.Auto);
             _list = Text(root, 20, Look.Bone);
             Place(_list, 24, StyleKeyword.Auto, 60, StyleKeyword.Auto);
             _list.style.unityTextAlign = TextAnchor.UpperLeft;
@@ -106,6 +106,18 @@ namespace Gutrot
             return l;
         }
 
+        /// <summary>A soft dark plate behind small words, so they read on a bright sky too.</summary>
+        static void Plate(Label l, StyleLength t, StyleLength b)
+        {
+            Place(l, Length.Percent(50), StyleKeyword.Auto, t, b);
+            l.style.translate = new Translate(Length.Percent(-50), 0);
+            l.style.whiteSpace = WhiteSpace.NoWrap;
+            l.style.backgroundColor = new Color(0.1f, 0.05f, 0.12f, 0.5f);
+            l.style.paddingLeft = l.style.paddingRight = 16;
+            l.style.paddingTop = l.style.paddingBottom = 4;
+            Round(l, 14);
+        }
+
         static void Place(VisualElement e, StyleLength l, StyleLength r, StyleLength t, StyleLength b)
         {
             e.style.position = Position.Absolute;
@@ -125,11 +137,12 @@ namespace Gutrot
                 if (_fade <= 0f) { _hintText = hint; _hint.text = hint; }
             }
             else _fade = Mathf.Min(1f, _fade + dt * 3f);
-            _hint.style.opacity = Mathf.Clamp01(_fade);
+            _hint.style.opacity = _hintText.Length > 0 ? Mathf.Clamp01(_fade) : 0f;
             _fill.style.width = Length.Percent(Mathf.Clamp01(progress) * 100f);
             _fill.style.backgroundColor = progress >= 1f ? Look.Honey : Look.Skin;
             _big.text = big;
             _small.text = small;
+            _small.style.opacity = small.Length > 0 ? 1f : 0f;
             _bar.style.opacity = big.Length > 0 || progress < 0f ? 0 : 1;
             _shade.style.opacity = dim ? 1 : 0;
         }

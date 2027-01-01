@@ -118,6 +118,8 @@ namespace Gutrot
         /// <summary>Set from outside: wind that drags you, a thing your spit aims for, and a skin stretched too far.</summary>
         public Vector3 Drag;
         public Vector3? Mark;
+        /// <summary>How far off your aim the mark may be, in degrees.</summary>
+        public float MarkWidth = 28f;
         public float Swell = 1f;
 
         public void Place(Vector3 at)
@@ -127,6 +129,7 @@ namespace Gutrot
             Velocity = Vector3.zero;
         }
 
+        public void Bloom() => _skin.Regrow(Look.Honey);
         public void Nudge(Vector3 at) => Position = new Vector3(at.x, Position.y, at.z);
 
         /// <summary>Years in one moment: a size, a belly with that many meals, and powers.</summary>
@@ -392,7 +395,7 @@ namespace Gutrot
             Vector3 aim = Quaternion.Euler(0f, cameraYaw, 0f) * Vector3.forward;
             Meal pod = NearestPod(aim);
             Vector3? mark = pod?.Position;
-            if (Mark.HasValue && Vector3.Angle(aim, new Vector3(Mark.Value.x - Position.x, 0f, Mark.Value.z - Position.z)) < 28f) mark = Mark;
+            if (Mark.HasValue && Vector3.Angle(aim, new Vector3(Mark.Value.x - Position.x, 0f, Mark.Value.z - Position.z)) < MarkWidth) mark = Mark;
             if (mark.HasValue) aim = (mark.Value - Position).normalized;
             // Just enough lift to fall onto the pod, however far it is.
             float lift = mark.HasValue ? Meadow.Gravity * 0.5f * (mark.Value - Position).magnitude / (15f * pace) : 3f;

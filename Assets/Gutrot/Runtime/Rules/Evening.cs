@@ -13,6 +13,8 @@ namespace Gutrot
         public int Hunters, Tough;
         public float Bold;
         public bool Tide, Breath, Lamp;
+        /// <summary>The last one. What waits in the middle is not food.</summary>
+        public bool Kin;
         public Color Haze, High, Soil;
 
         public static readonly Evening[] All =
@@ -28,7 +30,7 @@ namespace Gutrot
             new Evening { Name = "Lamplight", Line = "they do not like the light", Goal = "the Old Lamp", Kind = FoodKind.Glowgrub,
                 Rot = 0.8f, Hunters = 3, Tough = 2, Bold = 0.7f, Lamp = true, Steep = 1.2f, Shift = new Vector2(64f, -29f),
                 Haze = Rgb(0x6A4E8C), High = Rgb(0x1E1A44), Soil = new Color(0.85f, 0.8f, 1.2f) },
-            new Evening { Name = "The Dark", Line = "only living things glow", Goal = "the Old Tooth", Kind = FoodKind.OldTooth, GoalSize = 2.15f,
+            new Evening { Name = "The Dark", Line = "it is still out there, where you left it", Goal = "the one who raised you", Kin = true, GoalSize = 2.05f,
                 Rot = 1f, Hunters = 3, Tough = 3, Bold = 1f, Lamp = true, Breath = true, Steep = 1.3f, Shift = new Vector2(-52f, -71f),
                 Haze = Rgb(0x35506A), High = Rgb(0x0C1420), Soil = new Color(0.75f, 0.85f, 1f) },
         };

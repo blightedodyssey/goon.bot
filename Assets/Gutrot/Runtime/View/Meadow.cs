@@ -84,16 +84,19 @@ namespace Gutrot
             }
 
             if (bare) return;
-            Goal = Spawn(new Morsel(evening.Kind, evening.GoalSize), ToothSpot);
-            Goal.IsGoal = true;
-            Goal.Tough = evening.Tough;
-            Goal.At.rotation = Quaternion.Euler(0f, 180f, 0f);
+            if (!evening.Kin)
+            {
+                Goal = Spawn(new Morsel(evening.Kind, evening.GoalSize), ToothSpot);
+                Goal.IsGoal = true;
+                Goal.Tough = evening.Tough;
+                Goal.At.rotation = Quaternion.Euler(0f, 180f, 0f);
+            }
 
             for (int i = 0; i < 9; i++)
             {
                 float a = F(0f, 6.28f), d = Mathf.Sqrt(F(0.02f, 1f)) * 42f;
                 Vector3 p = i == 0 ? Start + new Vector3(5f, 0f, 11f) : new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
-                if (Crowded(p, 3.5f)) continue;
+                if (Crowded(p, 3.5f) || evening.Kin && Vector3.Distance(p, ToothSpot) < 9f) continue;
                 SpawnPod(p, i == 0 ? 0.7f : Mathf.Lerp(0.7f, 1.6f, Far(p)));
             }
 
@@ -103,6 +106,7 @@ namespace Gutrot
                 var p = new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
                 float size = Mathf.Lerp(0.2f, 1.55f, Far(p)) * F(0.6f, 1.3f);
                 if (made % 4 == 0) size = F(0.18f, 0.5f);
+                if (evening.Kin && Vector3.Distance(p, ToothSpot) < 7f) continue;
                 if (Crowded(p, size + 0.5f) || Vector3.Distance(p, Start) < 1.6f) continue;
                 Spawn(new Morsel(Pick(), size), p);
                 made++;
@@ -243,6 +247,9 @@ namespace Gutrot
             Sfx.Open(2.5f);
             Fx.Puff(pick.Position, Look.Night, 14, pick.Size * 0.14f, 4f);
         }
+
+        /// <summary>Every hunter becomes what it was before.</summary>
+        public void Soothe() { foreach (Meal m in Meals) if (m.Hunt != null) Calmed(m); }
 
         /// <summary>It lost you, so it goes back to being food.</summary>
         static void Calmed(Meal m)
