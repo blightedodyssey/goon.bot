@@ -8,6 +8,7 @@ Shader "Gutrot/Skin"
         _Flesh ("Flesh", Color) = (0.7,0.12,0.2,1)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
         _ZWrite ("ZWrite", Float) = 0
+        _Crack ("Crack (below 0 follows rot)", Float) = -1
     }
     SubShader
     {
@@ -22,7 +23,7 @@ Shader "Gutrot/Skin"
             #include "Common.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Skin, _Flesh;
-                float _Side, _Cull, _ZWrite;
+                float _Side, _Cull, _ZWrite, _Crack;
             CBUFFER_END
             struct A { float3 p : POSITION; float3 n : NORMAL; float4 c : COLOR; };
             struct V { float4 p : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float4 c : COLOR; float3 o : TEXCOORD2; };
@@ -70,8 +71,8 @@ Shader "Gutrot/Skin"
                 float3 s = lerp(float3(0.10, 0.03, 0.20), lerp(float3(0.42, 0.20, 0.66), float3(0.50, 0.06, 0.12), _GutRot), step(0.66, edge));
                 s = lerp(s, float3(0.05, 0.015, 0.09), step(0.80, edge));
                 float a = edge > 0.80 ? 1 : edge > 0.62 ? 0.62 : edge > 0.42 ? 0.30 : 0.05;
-                // The glass cracks as the world rots, and the cracks burn.
-                float line1 = 1 - abs(GutNoise(i.o * 2.6 + 3) * 2 - 1), wide = smoothstep(0.3, 1, _GutRot);
+                // The glass cracks as the world rots, and the cracks burn. A body can also crack by damage.
+                float line1 = 1 - abs(GutNoise(i.o * 2.6 + 3) * 2 - 1), wide = _Crack >= 0.0 ? saturate(_Crack) : smoothstep(0.3, 1, _GutRot);
                 float line2 = 1 - abs(GutNoise(i.o * 5.3 + 11) * 2 - 1);
                 line1 = max(line1, line2 - 0.02);
                 float crack = step(1 - 0.05 * wide, line1);

@@ -41,6 +41,7 @@ namespace Gutrot
             _body.Build(seed + 5);
             _body.Fill(44, seed);
             _body.Dress(0f);
+            _body.Damage = 0f;
             _orb.Place(new Vector3(0f, 0f, -15f));
             _ring = Ring();
             if (grown) { _part = Part.Years; _clock = 5f; }
@@ -267,6 +268,7 @@ namespace Gutrot
                 if (now == Elder.Mood.Breathing) Sfx.Open(4f);
                 if (now == Elder.Mood.Tired && was == Elder.Mood.Rolling) { Game.Shake(0.5f); _body.Jolt(0.12f); }
             }
+            _body.Damage = 1f - Mathf.Clamp01(_elder.Health / Elder.MaxHealth);
             _body.Squash = now == Elder.Mood.Aiming ? _elder.Warn : now == Elder.Mood.Tired ? 0.5f : 0f;
             _body.Roll = now == Elder.Mood.Rolling ? 620f : 0f;
             _body.Openness = now == Elder.Mood.Breathing ? _elder.Warn : Mathf.MoveTowards(_body.Openness, 0f, dt * 2.5f);

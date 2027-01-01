@@ -51,6 +51,7 @@ namespace Gutrot
             body.Build(place + 11);
             body.Fill(2 + place, place + 11);
             body.Paint(Skins[place], Color.Lerp(Skins[place], Look.Flesh, 0.7f), Color.Lerp(Skins[place], Color.white, 0.35f));
+            body.Trail(Skins[place], Color.Lerp(Skins[place], Color.white, 0.5f));
             return new One { Mate = mate, Body = body, Place = place };
         }
 

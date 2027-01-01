@@ -24,7 +24,7 @@ Shader "Gutrot/Scenery"
         #include "Between.hlsl"
 
         // Plants in front of you come apart into blocks, so they never hide you.
-        void Part(float2 uv, float3 w) { clip(frac(sin(dot(floor(uv * float2(40, 40)), float2(12.99, 78.23))) * 43758.5) - GutBetween(w, 2.1) * 1.02); }
+        void Part(float2 uv, float3 w) { clip(frac(sin(dot(floor(uv * float2(40, 40)), float2(12.99, 78.23))) * 43758.5) - max(GutBetween(w, 2.1), saturate(1.6 - distance(w, _WorldSpaceCameraPos) / (_GutOrb.w * 3.0))) * 1.02); }
 
         struct A { float3 foot : POSITION; float4 data : TEXCOORD0; };
 

@@ -127,6 +127,7 @@ namespace Gutrot
                 float x = Mathf.Cos(a) * d, z = Mathf.Sin(a) * d;
                 if (!ClearZone(x, z, toothSpot)) continue;
                 float h = Mathf.Lerp(0.35f, 1.2f, (float)_rng.NextDouble());
+                if (bare && d < 30f) h = Mathf.Min(h, 0.5f);
                 if (h > 0.5f && NearMeal(x, z, 1.2f)) continue;
                 Add("rock", x, z, h, _rng.Next(2) == 0 ? -1f : 1f);
                 i++;
@@ -136,7 +137,7 @@ namespace Gutrot
             {
                 float a = (float)_rng.NextDouble() * 6.28f, d = Mathf.Sqrt((float)_rng.NextDouble()) * (Ground.Edge - 4f);
                 float x = Mathf.Cos(a) * d, z = Mathf.Sin(a) * d;
-                if (!ClearZone(x, z, toothSpot) || NearMeal(x, z, 1.2f)) continue;
+                if (bare && d < 34f || !ClearZone(x, z, toothSpot) || NearMeal(x, z, 1.2f)) continue;
                 Add("bush", x, z, Mathf.Lerp(1.6f, 3.0f, (float)_rng.NextDouble()), _rng.Next(2) == 0 ? -1f : 1f);
                 i++;
             }
@@ -154,6 +155,7 @@ namespace Gutrot
             for (int i = 0, tries = 0; i < 5 && tries < 2000; tries++)
             {
                 float a = (float)_rng.NextDouble() * 6.28f, d = Mathf.Sqrt((float)_rng.NextDouble()) * (Ground.Edge - 14f);
+                if (bare) d = Mathf.Max(d, 38f); // The one who raised you needs room to play.
                 float x = Mathf.Cos(a) * d, z = Mathf.Sin(a) * d;
                 if (!ClearZone(x, z, toothSpot) || NearMeal(x, z, 1.2f)) { if (tries > 400) i++; continue; }
                 Add("oak", x, z, Mathf.Lerp(9f, 14f, (float)_rng.NextDouble()), _rng.Next(2) == 0 ? -1f : 1f);

@@ -46,6 +46,8 @@ namespace Gutrot
             _body.Build(seed);
             _body.Fill(2, seed);
             _body.Dress(1f);
+            _body.Bone();
+            _body.Damage = 1f;
             for (int i = 0; i < 4; i++) _body.DropPetal();
             _body.Slack = 1f;
         }
