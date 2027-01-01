@@ -46,3 +46,8 @@ Complete and rough by January 15, polish, fixes and testing until January 28. Un
 | Jan 7 to 11 | Dungeons 2 to 5, one every day or so |
 | Jan 12 to 13 | The outside feeds the dungeons, story and ending in |
 | Jan 14 to 15 | Whole game playable start to finish, what opens after the ending |
+
+## How work is cut
+Hard things go in atomic slices: one movie test, named cuts, a ten-minute yes/no sheet, riskiest idea first. Everything else goes out in one big batch. Hard right now: how the fight feels, the fused boss, joining rooms so that no two dungeons are alike. Batch: room paintings, props, creatures two to twenty, sounds, menus.
+
+**Slice D1, the arena.** Movie test: he swallows a charging slate beast, spits it back as a rolling stone and it bowls over the other two. Named cuts: no loot, no doors to other rooms, no boss, three weapons only. Any "no" gets fixed first: Is he fun to move with nobody around? Did you see every hit coming? Did you swallow something on purpose? Did a hit feel heavy? Did you restart without thinking?
