@@ -53,8 +53,10 @@ Shader "Gutrot/Skin"
                 if (_Side < 0.5)
                 {
                     // Dark violet glass behind, warm where the little world lights it from inside.
-                    float3 dark = float3(0.035, 0.015, 0.075);
-                    float3 c = dark + _Flesh.rgb * (rim * 0.5 + veins * 0.12) + _GutGlow.rgb * 0.05 * (1 - rim);
+                    float3 dark = float3(0.016, 0.006, 0.036);
+                    float heart = smoothstep(0.35, 1.0, facing);
+                    float3 warm = lerp(float3(0.62, 0.34, 0.08), float3(0.75, 0.08, 0.03), _GutRot);
+                    float3 c = dark + float3(0.07, 0.02, 0.13) * step(0.30, rim) + warm * (step(0.72, heart) * 0.10 + step(0.93, heart) * 0.16);
                     return half4(c, 0.93);
                 }
                 if (_Side > 1.5)
@@ -63,10 +65,20 @@ Shader "Gutrot/Skin"
                     float3 c = lerp(_Flesh.rgb * 0.9 + _GutGlow.rgb * 0.25, _Skin.rgb, i.c.a) * (light * 0.75 + 0.1) + veins * _Flesh.rgb * 0.8;
                     return half4(c + wet * 0.5 + rim * _Skin.rgb * 0.4, 0.97);
                 }
-                float3 s = _Skin.rgb * light + _Skin.rgb * rim * 0.5;
-                float a = lerp(0.04, 0.85, rim);
+                // Dark glass drawn in flat steps: a violet band near the edge, then ink.
+                float edge = 1 - facing;
+                float3 s = lerp(float3(0.10, 0.03, 0.20), lerp(float3(0.42, 0.20, 0.66), float3(0.50, 0.06, 0.12), _GutRot), step(0.66, edge));
+                s = lerp(s, float3(0.05, 0.015, 0.09), step(0.80, edge));
+                float a = edge > 0.80 ? 1 : edge > 0.62 ? 0.62 : edge > 0.42 ? 0.30 : 0.05;
+                // The glass cracks as the world rots, and the cracks burn.
+                float line1 = 1 - abs(GutNoise(i.o * 2.6 + 3) * 2 - 1), wide = smoothstep(0.3, 1, _GutRot);
+                float line2 = 1 - abs(GutNoise(i.o * 5.3 + 11) * 2 - 1);
+                line1 = max(line1, line2 - 0.02);
+                float crack = step(1 - 0.05 * wide, line1);
+                s = lerp(s, lerp(float3(0.75, 0.035, 0.02), float3(2.2, 0.75, 0.25), step(1 - 0.016 * wide, line1)), crack);
+                a = max(a, crack);
                 a = lerp(a, a * 0.4, _GutPeek);
-                return half4(s + spec * 1.6, saturate(a + spec));
+                return half4(s + step(0.18, spec) * 0.9, saturate(a + step(0.18, spec) * 0.9));
             }
             ENDHLSL
         }

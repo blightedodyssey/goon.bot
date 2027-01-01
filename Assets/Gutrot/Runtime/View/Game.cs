@@ -54,7 +54,7 @@ namespace Gutrot
             _it = this;
             _slice = (int)Arg("-slice", 99f);
             // Anything that sets up a test starts clean and leaves your own life alone.
-            bool test = Array.Exists(new[] { "-seed", "-pilot", "-slice", "-evening", "-size", "-rot", "-belly" }, a => Text(a) != null);
+            bool test = Showcase.Requested || Array.Exists(new[] { "-seed", "-pilot", "-slice", "-evening", "-size", "-rot", "-belly" }, a => Text(a) != null);
             _save = Arg("-save", test ? 0f : 1f) > 0f && _slice > 9 ? Text("-savefile") ?? System.IO.Path.Combine(Application.persistentDataPath, "life.json") : null;
             SaveFile old = _save != null && _carry == null ? SaveFile.Read(_save) : null;
             if (old != null)
@@ -92,6 +92,7 @@ namespace Gutrot
             Look.SetRot(Arg("-rot", _evening.Rot));
             Fx.Build(transform);
             Sfx.Build(transform);
+            if (Showcase.Begin(cam, transform)) { enabled = false; return; }
             _meadow = new GameObject("Meadow").AddComponent<Meadow>();
             float pilot = Arg("-pilot", 0f);
             bool prelude = _slice > 4 && !_storyTold && _life.Evening == 0 && Arg("-prelude", pilot > 0f ? 0f : 1f) > 0f;

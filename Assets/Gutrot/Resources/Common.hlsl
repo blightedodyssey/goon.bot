@@ -14,7 +14,7 @@ float4 _GutSkyLow;
 float4 _GutFog;      // rgb colour, w density
 float4 _GutBody;     // xyz the orb you steer, w 1 while you are inside the belly
 float  _GutPeek;
-float  _GutRot;      // 0 lush dusk, 1 only living things glow
+float  _GutRot;      // 0 late morning, 1 flayed
 
 float3 GutAmbient(float3 n)
 {
@@ -43,5 +43,27 @@ float GutNoise(float3 p)
     f = f * f * (3 - 2 * f);
     return lerp(lerp(lerp(GutHash(i), GutHash(i + float3(1, 0, 0)), f.x), lerp(GutHash(i + float3(0, 1, 0)), GutHash(i + float3(1, 1, 0)), f.x), f.y),
                 lerp(lerp(GutHash(i + float3(0, 0, 1)), GutHash(i + float3(1, 0, 1)), f.x), lerp(GutHash(i + float3(0, 1, 1)), GutHash(i + 1), f.x), f.y), f.z);
+}
+
+// 0 at rot 0.2 and below, about a third at 0.5, all at 1.
+float GutCover() { return saturate((_GutRot - 0.2) * 1.25); }
+
+// Four flat brush patches. One octave, quantised.
+float GutDab(float3 p) { return floor(saturate(GutNoise(p)) * 4.0) * 0.333333; }
+
+// How clearly this is the warning red, so flaying and hue shift leave it readable.
+float GutWarn(float3 c) { return saturate(c.r * 1.15 - max(c.g, c.b) - 0.25); }
+
+// Shadow tone: cool violet-green at dawn of the game, dried blood at the end. shade 0 mid, 1 deep.
+float3 GutShift(float3 alb, float shade, float hold)
+{
+    float luma = dot(alb, float3(0.30, 0.52, 0.18));
+    float3 cool = lerp(float3(0.42, 0.56, 0.50), float3(0.40, 0.36, 0.60), 0.5);
+    float3 dry = float3(0.48, 0.11, 0.10);
+    float3 hue = lerp(cool, dry, _GutRot);
+    hue *= lerp(1.0, 0.62, shade);
+    float3 shifted = lerp(alb, luma * hue * 1.65, 0.72);
+    float3 held = alb * lerp(0.78, 0.36, shade);
+    return lerp(lerp(shifted, held, hold), alb * lerp(0.7, 0.4, shade), GutWarn(alb));
 }
 #endif

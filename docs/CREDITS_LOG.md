@@ -12,11 +12,15 @@ Kept up to date with every commit, because the jam requires disclosure.
 | 2027-01-01 | Claude, driving Blender 5.3.1 by script | Style studies for the concept pictures, none shipped |
 | 2027-01-01 | Grok Build, Grok 4.7 (xAI) | Name and originality search, jam rules checklist, CC0 sound search, food and trait ideas, draft settings/save/menu code |
 | 2027-01-01 | DeepSeek V4.1 Flash via OpenCode | Read-only code audit |
+| 2027-01-01 | Grok Build, Grok 4.7 (xAI) | First version of the cel, sky, ink and pixel trail shaders (`GutSoft`, `GutSky`, `GutInk`, `GutSmear`, `Smear.cs`, `InkFeature.cs`), then edited |
+| 2027-01-01 | Grok image tools (xAI) | The paintings in `Resources/Paint`. The creatures and petals were edited from our own Gemini concept pictures |
+| 2027-01-01 | DeepSeek V4.1 Flash via OpenCode | First version of `Showcase.cs`, `Card.cs`, `GutCard.shader` and the painted sky and ground, then edited |
 
 ## Assets
 
 | Asset | Source | Licence |
 |---|---|---|
 | `Assets/Gutrot/Resources/Models` | Made by the scripts in `tools/blender` | Original work |
+| `Assets/Gutrot/Resources/Paint` | Painted with Grok image tools from our own prompts and concept pictures, cut out by `tools/cutout.py` | Made for this game. Check xAI's output terms before release |
 | Rooms, orb, ground, grass and all sounds | Generated at runtime by code in this repository | Original work |
 | `Assets/Settings`, `ProjectSettings` | Unity 6000.7 URP blank template | Unity Companion License |

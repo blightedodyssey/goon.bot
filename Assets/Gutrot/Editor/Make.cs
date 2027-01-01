@@ -33,7 +33,8 @@ namespace Gutrot.EditorTools
             foreach (string guid in AssetDatabase.FindAssets("t:UniversalRendererData"))
             {
                 var data = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(AssetDatabase.GUIDToAssetPath(guid));
-                foreach (var f in data.rendererFeatures.Where(f => f != null)) f.SetActive(false);
+                foreach (var f in data.rendererFeatures.Where(f => f != null && !(f is InkFeature))) f.SetActive(false);
+                AddInk(data);
                 EditorUtility.SetDirty(data);
             }
             foreach (string guid in AssetDatabase.FindAssets("t:UniversalRenderPipelineAsset"))
@@ -44,7 +45,8 @@ namespace Gutrot.EditorTools
                 rp.shadowDistance = 42f;
                 rp.shadowCascadeCount = 2;
                 rp.mainLightShadowmapResolution = 2048;
-                rp.supportsCameraDepthTexture = false;
+                // Resolved, non-MSAA. InkFeature reads _CameraDepthTexture; it does not bind the 4x depth target.
+                rp.supportsCameraDepthTexture = true;
                 rp.supportsCameraOpaqueTexture = false;
                 EditorUtility.SetDirty(rp);
             }
@@ -79,6 +81,29 @@ namespace Gutrot.EditorTools
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
             AssetDatabase.SaveAssets();
             Debug.Log("MAKE: setup done, theme " + (panel.themeStyleSheet != null));
+        }
+
+        /// <summary>Keeps the ink pass on the renderer and records it in the feature map, or the next validate drops it.</summary>
+        static void AddInk(UniversalRendererData data)
+        {
+            if (data.TryGetRendererFeature<InkFeature>(out InkFeature have))
+            {
+                have.SetActive(true);
+                return;
+            }
+            var ink = ScriptableObject.CreateInstance<InkFeature>();
+            ink.name = "Ink";
+            ink.hideFlags |= HideFlags.HideInHierarchy;
+            if (AssetDatabase.Contains(data)) AssetDatabase.AddObjectToAsset(ink, data);
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(ink, out _, out long localId);
+            var so = new SerializedObject(data);
+            SerializedProperty list = so.FindProperty("m_RendererFeatures");
+            SerializedProperty map = so.FindProperty("m_RendererFeatureMap");
+            list.arraySize++;
+            list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = ink;
+            map.arraySize++;
+            map.GetArrayElementAtIndex(map.arraySize - 1).longValue = localId;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// <summary>Every letter the game uses, drawn here once. Drawn at every start instead, one start in four had broken words.</summary>

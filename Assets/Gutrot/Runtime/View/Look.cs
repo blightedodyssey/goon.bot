@@ -4,22 +4,28 @@ using UnityEngine.Rendering.Universal;
 
 namespace Gutrot
 {
-    /// <summary>Every colour in the game, and the light. Leans on concept A (dusk, wet glass) until the team picks a look.</summary>
+    /// <summary>Every colour in the game, and the light. Late morning, then the rot drains it.</summary>
     public static class Look
     {
-        public static readonly Color Moss = Hex(0x3B6B52), MossDeep = Hex(0x1F4244), MossPale = Hex(0x77995F);
-        public static readonly Color Skin = Hex(0xE07BC0), Flesh = Hex(0x8E2A6B), Honey = Hex(0xFFC45E);
-        public static readonly Color Plum = Hex(0x7B3F78), Butter = Hex(0xF6DFA0), Bone = Hex(0xEFE6D2);
-        public static readonly Color Bell = Hex(0x8C9CFF), Mint = Hex(0x86E3B4), Ash = Hex(0xB9A6C9);
-        public static readonly Color Slate = Hex(0x6E8494), SlateDark = Hex(0x45596B), Water = Hex(0x69D2D6);
-        public static readonly Color Leaf = Hex(0xB7C94B), Night = Hex(0x1F3440);
-        /// <summary>The air of the evening.</summary>
-        public static Color Haze = Hex(0xE08A8C), High = Hex(0x4C4A8C);
+        public static readonly Color Moss = Hex(0x3E7A3A), MossDeep = Hex(0x244C30), MossPale = Hex(0xB7C56A);
+        public static readonly Color Skin = Hex(0x6C4584), Flesh = Hex(0x7C2E32), Honey = Hex(0xE2A84A);
+        public static readonly Color Plum = Hex(0x6A3A62), Butter = Hex(0xF3E2C0), Bone = Hex(0xE7D8C6);
+        public static readonly Color Bell = Hex(0x6E86C8), Mint = Hex(0x6EAF8C), Ash = Hex(0xB3A4B4);
+        public static readonly Color Slate = Hex(0x6E808C), SlateDark = Hex(0x3C4C58), Water = Hex(0x3E87A4);
+        public static readonly Color Leaf = Hex(0x8AAA3E), Night = Hex(0x1A242C);
+        /// <summary>The air. The sky itself follows rot, not this tint.</summary>
+        public static Color Haze = Hex(0xC5D6E4), High = Hex(0x1E5EAE);
 
-        public static Material Solid, Gut, Turned, Grass, TwoSided, Inside, InnerWall, OuterSkin, Collar;
+        public static Material Solid, Gut, Turned, Grass, TwoSided, Inside, InnerWall, OuterSkin, Collar, Petal;
+        /// <summary>Width of the painted petal for each unit of its length.</summary>
+        public static float PetalShape = 1f;
 
         static readonly int OrbId = Shader.PropertyToID("_GutOrb"), GlowId = Shader.PropertyToID("_GutGlow"),
                             PeekId = Shader.PropertyToID("_GutPeek");
+        // Linear fog colours, set from the lowest row of the three painted skies.
+        static Color _Fog0 = new Color(0.74f, 0.85f, 0.93f).linear,
+                     _Fog1 = new Color(0.52f, 0.34f, 0.40f).linear,
+                     _Fog2 = new Color(0.14f, 0.035f, 0.028f).linear;
 
         static Color Hex(int v) => new Color((v >> 16 & 255) / 255f, (v >> 8 & 255) / 255f, (v & 255) / 255f);
 
@@ -58,11 +64,23 @@ namespace Gutrot
             Inside.SetFloat("_Receive", 0f);
             Inside.SetFloat("_Inside", 1f);
 
+            var petal = Resources.Load<Texture2D>("Paint/petal_0");
+            if (petal != null)
+            {
+                Petal = new Material(Resources.Load<Shader>("GutCard"));
+                PetalShape = petal.width / (float)petal.height;
+                Petal.SetTexture("_A", petal);
+                Petal.SetTexture("_B", Resources.Load<Texture2D>("Paint/petal_1"));
+                Petal.SetTexture("_C", Resources.Load<Texture2D>("Paint/petal_2"));
+                Petal.SetFloat("_Aspect", PetalShape);
+            }
+
             InnerWall = SkinMaterial(skin, 0f, CullMode.Front, 3000);
             OuterSkin = SkinMaterial(skin, 1f, CullMode.Back, 3001);
             Collar = SkinMaterial(skin, 2f, CullMode.Off, 3002);
             Collar.SetFloat("_ZWrite", 1f);
 
+            LoadPaint();
             RenderSettings.skybox = new Material(Resources.Load<Shader>("GutSky"));
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = Color.black;
@@ -70,11 +88,8 @@ namespace Gutrot
             var sun = new GameObject("Sun").AddComponent<Light>();
             sun.transform.SetParent(parent);
             sun.type = LightType.Directional;
-            sun.color = new Color(1f, 0.76f, 0.58f);
-            sun.intensity = 1.25f;
-            sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 1f;
-            sun.transform.rotation = Quaternion.Euler(21f, 200f, 0f);
+            sun.shadows = LightShadows.Hard;
+            sun.shadowStrength = 0.92f;
             RenderSettings.sun = sun;
             _sun = sun;
             SetRot(0f);
@@ -90,40 +105,111 @@ namespace Gutrot
             volume.sharedProfile = Resources.Load<VolumeProfile>("Post");
         }
 
+        static Texture2D Paint(string name) => Resources.Load<Texture2D>("Paint/" + name);
+
+        static Texture2D SkyTex(string name, Color top, Color bottom)
+        {
+            Texture2D t = Paint(name);
+            if (t != null) return t;
+            t = new Texture2D(1, 2, TextureFormat.RGBA32, false) { name = name, wrapMode = TextureWrapMode.Clamp };
+            t.SetPixels(new[] { bottom, top });
+            t.Apply();
+            return t;
+        }
+
+        static Texture2D FlatTex(string name, Color c)
+        {
+            Texture2D t = Paint(name);
+            if (t != null) return t;
+            t = new Texture2D(1, 1, TextureFormat.RGBA32, false) { name = name, wrapMode = TextureWrapMode.Clamp };
+            t.SetPixel(0, 0, c);
+            t.Apply();
+            return t;
+        }
+
+        /// <summary>Average of the picture's lowest row, so fog is the colour of the horizon.</summary>
+        static Color LowestRow(Texture2D t, Color fallback)
+        {
+            if (t == null) return fallback.linear;
+            RenderTexture rt = RenderTexture.GetTemporary(8, 8, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            RenderTexture prev = RenderTexture.active;
+            Graphics.Blit(t, rt);
+            RenderTexture.active = rt;
+            var row = new Texture2D(8, 1, TextureFormat.RGBA32, false);
+            row.ReadPixels(new Rect(0, 0, 8, 1), 0, 0);
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(rt);
+            Color c = row.GetPixel(0, 0);
+            for (int i = 1; i < 8; i++) c += row.GetPixel(i, 0);
+            c /= 8f;
+            Object.Destroy(row);
+            return new Color(c.r, c.g, c.b).linear;
+        }
+
+        /// <summary>Global textures for the painted sky and surfaces, and fog matched to the sky's lowest row.</summary>
+        static void LoadPaint()
+        {
+            Texture2D s0 = SkyTex("sky_0", Rgb(0.10f, 0.32f, 0.72f), Rgb(0.80f, 0.91f, 0.97f));
+            Texture2D s1 = SkyTex("sky_1", Rgb(0.30f, 0.18f, 0.45f), Rgb(0.95f, 0.58f, 0.50f));
+            Texture2D s2 = SkyTex("sky_2", Rgb(0.02f, 0.012f, 0.014f), Rgb(0.72f, 0.13f, 0.04f));
+            Shader.SetGlobalTexture("_Sky0", s0);
+            Shader.SetGlobalTexture("_Sky1", s1);
+            Shader.SetGlobalTexture("_Sky2", s2);
+            _Fog0 = LowestRow(s0, Rgb(0.74f, 0.85f, 0.93f));
+            _Fog1 = LowestRow(s1, Rgb(0.52f, 0.34f, 0.40f));
+            _Fog2 = LowestRow(s2, Rgb(0.14f, 0.035f, 0.028f));
+            Shader.SetGlobalTexture("_Ground0", FlatTex("ground_0", Rgb(0.28f, 0.44f, 0.18f)));
+            Shader.SetGlobalTexture("_Ground2", FlatTex("ground_2", Rgb(0.46f, 0.12f, 0.10f)));
+            Shader.SetGlobalTexture("_Meat2", FlatTex("meat_2", Rgb(0.52f, 0.14f, 0.12f)));
+        }
+
         /// <summary>The camera effects. Setup in the Editor saves these as an asset.</summary>
         public static void FillPost(VolumeProfile profile)
         {
             profile.Add<Tonemapping>().mode.Override(TonemappingMode.Neutral);
             var bloom = profile.Add<Bloom>();
-            bloom.intensity.Override(0.7f);
-            bloom.threshold.Override(0.95f);
-            bloom.scatter.Override(0.6f);
+            bloom.intensity.Override(0.16f);
+            bloom.threshold.Override(1.15f);
+            bloom.scatter.Override(0.32f);
             var vignette = profile.Add<Vignette>();
-            vignette.intensity.Override(0.22f);
+            vignette.intensity.Override(0.18f);
             vignette.color.Override(Night);
             var grade = profile.Add<ColorAdjustments>();
-            grade.saturation.Override(16f);
-            grade.postExposure.Override(0.18f);
-            grade.contrast.Override(18f);
+            grade.saturation.Override(8f);
+            grade.postExposure.Override(0.02f);
+            grade.contrast.Override(10f);
         }
 
         static Light _sun;
 
-        /// <summary>0 is the lush dusk the game starts in. 1 is the end, where daylight is dead and only living things glow.</summary>
+        /// <summary>0 is bright late morning. 0.5 is violet and salmon. 1 is a low red sun under smoke.</summary>
         public static void SetRot(float rot)
         {
-            Sky("_GutSkyTop", new Color(0.6f, 0.58f, 0.88f), 1.05f, new Color(0.1f, 0.2f, 0.24f), 0.5f, rot);
-            Sky("_GutSkyMid", new Color(0.78f, 0.55f, 0.66f), 1f, new Color(0.06f, 0.13f, 0.17f), 0.5f, rot);
-            Sky("_GutSkyLow", new Color(0.3f, 0.36f, 0.44f), 0.9f, new Color(0.03f, 0.05f, 0.07f), 0.5f, rot);
-            Sky("_GutSkyHigh", High, 1f, new Color(0.01f, 0.015f, 0.025f), 1f, rot);
-            Color fog = Color.Lerp(Haze.linear, new Color(0.03f, 0.06f, 0.08f).linear, rot);
-            Shader.SetGlobalVector("_GutFog", new Vector4(fog.r, fog.g, fog.b, Mathf.Lerp(0.0068f, 0.016f, rot)));
+            rot = Mathf.Clamp01(rot);
+            Put("_GutSkyTop", Slide(rot, Rgb(0.22f, 0.46f, 0.78f), Rgb(0.34f, 0.24f, 0.48f), Rgb(0.05f, 0.025f, 0.028f)));
+            Put("_GutSkyMid", Slide(rot, Rgb(0.97f, 0.98f, 0.99f), Rgb(0.96f, 0.64f, 0.56f), Rgb(0.07f, 0.045f, 0.045f)));
+            Put("_GutSkyLow", Slide(rot, Rgb(0.80f, 0.91f, 0.97f), Rgb(0.93f, 0.56f, 0.48f), Rgb(0.70f, 0.12f, 0.035f)));
+            Put("_GutSkyHigh", Slide(rot, Rgb(0.16f, 0.40f, 0.78f), Rgb(0.28f, 0.16f, 0.42f), Rgb(0.025f, 0.012f, 0.014f)));
+            Color fog = Slide(rot, _Fog0, _Fog1, _Fog2);
+            Shader.SetGlobalVector("_GutFog", new Vector4(fog.r, fog.g, fog.b, Mathf.Lerp(0.0042f, 0.011f, rot)));
             Shader.SetGlobalFloat("_GutRot", rot);
-            _sun.intensity = Mathf.Lerp(1.9f, 0.06f, rot);
+            if (_sun == null) return;
+            _sun.color = Slide(rot, Rgb(1f, 0.97f, 0.90f), Rgb(1f, 0.70f, 0.52f), Rgb(1f, 0.30f, 0.08f));
+            _sun.intensity = rot < 0.5f ? Mathf.Lerp(1.65f, 1.05f, rot * 2f) : Mathf.Lerp(1.05f, 0.42f, (rot - 0.5f) * 2f);
+            _sun.shadows = LightShadows.Hard;
+            Vector3 e0 = new Vector3(56f, 42f, 0f), e1 = new Vector3(26f, 30f, 0f), e2 = new Vector3(8f, 18f, 0f);
+            _sun.transform.rotation = Quaternion.Euler(rot < 0.5f ? Vector3.Lerp(e0, e1, rot * 2f) : Vector3.Lerp(e1, e2, (rot - 0.5f) * 2f));
         }
 
-        static void Sky(string name, Color fresh, float freshLight, Color rotten, float rottenLight, float rot) =>
-            Shader.SetGlobalVector(name, Color.Lerp(fresh.linear * freshLight, rotten.linear * rottenLight, rot));
+        static Color Rgb(float r, float g, float b) => new Color(r, g, b);
+        static Color Slide(float rot, Color a, Color mid, Color b) =>
+            rot < 0.5f ? Color.Lerp(a, mid, rot * 2f) : Color.Lerp(mid, b, (rot - 0.5f) * 2f);
+
+        static void Put(string name, Color c)
+        {
+            Color l = c.linear;
+            Shader.SetGlobalVector(name, new Vector4(l.r, l.g, l.b, 1f));
+        }
 
         static Material SkinMaterial(Shader shader, float side, CullMode cull, int queue)
         {

@@ -44,7 +44,10 @@ namespace Gutrot
             Show("Inner wall", _body, Look.InnerWall, false);
             Show("Outer skin", _body, Look.OuterSkin, false);
             Show("Collar", _collar, Look.Collar, false);
-            Show("Petals", _petals, Look.TwoSided, true);
+            var uv = new Vector2[_petalP.Length];
+            for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2(i % PetalCols / (PetalCols - 1f), i / PetalCols % PetalRows / (PetalRows - 1f));
+            _petals.uv = uv;
+            Show("Petals", _petals, Look.Petal != null ? Look.Petal : Look.TwoSided, true);
             for (int i = 0; i < Petals; i++) { _petalSize[i] = _petalGoal[i] = 1f; _petalColour[i] = Look.Skin; }
             Refresh(0f);
         }
@@ -188,11 +191,12 @@ namespace Gutrot
                     Vector3 dir = back * Mathf.Cos(curl) + normal * Mathf.Sin(curl);
                     Vector3 up = normal * Mathf.Cos(curl) - back * Mathf.Sin(curl);
                     float width = (0.08f + breadth * Mathf.Sin(Mathf.PI * Mathf.Pow(t, 1.15f) * 0.95f)) * size;
+                    if (Look.Petal != null) width = 0.5f * length * size * Look.PetalShape; // The painting has its own outline.
                     for (int q = 0; q < PetalCols; q++)
                     {
                         float side = q / (PetalCols - 1f) * 2f - 1f, rim = Mathf.Max(Mathf.Abs(side), t * t);
                         float ruffle = Mathf.Sin(t * 11f + side * 3.5f + p * 2f + time * 1.6f) * 0.05f * rim * rim * length * size;
-                        float round = 1f - 0.45f * side * side * t;
+                        float round = Look.Petal != null ? 1f : 1f - 0.45f * side * side * t;
                         int i = (p * PetalRows + r) * PetalCols + q;
                         _petalP[i] = pos + sideways * (side * width) + up * (side * side * width * 0.3f + ruffle) - dir * ((1f - round) * length * size * 0.6f);
                         // Hot at the root, the meal's colour outward, with paler veins.

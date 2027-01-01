@@ -1,6 +1,7 @@
 Shader "Gutrot/Soft"
 {
     // Everything solid. Colour is in the vertices (rgb linear, a is how much it glows), so one material draws it all.
+    // Cel: two hard tones and a small third. Flat ground wears painted ground_0, peeled surfaces ground_2 or meat_2.
     Properties
     {
         _Receive ("Receive shadows", Float) = 1
@@ -15,6 +16,9 @@ Shader "Gutrot/Soft"
         Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" }
         HLSLINCLUDE
         #include "Common.hlsl"
+        TEXTURE2D(_Ground0); SAMPLER(sampler_Ground0);
+        TEXTURE2D(_Ground2); SAMPLER(sampler_Ground2);
+        TEXTURE2D(_Meat2); SAMPLER(sampler_Meat2);
         CBUFFER_START(UnityPerMaterial)
             float _Receive, _Sway, _Inside, _Cull, _Flesh, _Turned;
         CBUFFER_END
@@ -70,6 +74,7 @@ Shader "Gutrot/Soft"
             Tags { "LightMode"="UniversalForward" }
             Cull [_Cull]
             HLSLPROGRAM
+            #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
@@ -93,7 +98,6 @@ Shader "Gutrot/Soft"
                 Cutaway(i.w, i.p.xy);
                 float3 n = normalize(i.n) * (front || _Sway > 0 ? 1 : -1);
                 float3 view = normalize(_WorldSpaceCameraPos - i.w);
-                float wet = 0;
                 if (_Turned > 0)
                 {
                     float crack = pow(1 - abs(GutNoise(i.o * 3.5) * 2 - 1), 9);
@@ -102,40 +106,91 @@ Shader "Gutrot/Soft"
                 }
                 if (_Flesh > 0)
                 {
-                    float big = GutNoise(i.w * 0.55), fine = GutNoise(i.w * 2.3 + big * 2);
-                    float vein = pow(1 - abs(GutNoise(i.w * 0.8 + fine * 0.35 + 7) * 2 - 1), 14);
+                    float big = GutNoise(i.w * 0.55), fine = GutNoise(i.w * 2.3 + big);
+                    float vein = pow(1 - abs(GutNoise(i.w * 0.8 + 7) * 2 - 1), 14);
                     float h = big * 0.5 + fine * 0.22 + vein * 0.2;
-                    // Turns the height into a bump without needing tangents.
                     float3 px = ddx(i.w), py = ddy(i.w), r1 = cross(py, n), r2 = cross(n, px);
                     float det = dot(px, r1);
                     float3 slope = (ddx(h) * r1 + ddy(h) * r2) * sign(det) / max(abs(det), 1e-5);
-                    n = normalize(n - clamp(slope, -1.2, 1.2) * 0.4);
+                    n = normalize(n - clamp(slope, -1.2, 1.2) * 0.35);
                     float beat = exp(-frac(_Time.y / 1.1 - distance(i.w, _GutBody.xyz) * 0.05) * 5);
-                    i.c.rgb *= lerp(0.55, 1.25, big) * lerp(0.85, 1.12, fine);
-                    i.c.rgb = lerp(i.c.rgb, i.c.rgb * float3(1.5, 0.75, 0.7) + float3(0.05, 0.004, 0.01), vein * 0.8);
-                    i.c.a += vein * (0.06 + 0.5 * beat);
-                    wet = 0.35 + 0.65 * smoothstep(0.35, 0.7, fine);
+                    i.c.rgb *= lerp(0.62, 1.15, big);
+                    i.c.rgb = lerp(i.c.rgb, i.c.rgb * float3(1.35, 0.72, 0.66) + float3(0.05, 0.004, 0.01), vein * 0.75);
+                    i.c.a += vein * (0.05 + 0.35 * beat);
                 }
-                float shade = 1;
-                if (_Receive > 0) shade = MainLightRealtimeShadow(TransformWorldToShadowCoord(i.w));
+
+                float grass = step(0.5, _Sway);
+                float flat = (1.0 - grass) * step(0.62, n.y) * (1.0 - step(0.5, _Flesh)) * (1.0 - step(0.5, _Inside));
+                // Ground and grass are big meshes, so object space is the meadow. Props stick to their own mesh.
+                float3 pp = grass > 0 || flat > 0 ? (grass > 0 ? i.o : i.w) : i.o;
+                // Peel mask: many small wounds, and a second, finer noise to break the edge so it is ragged.
+                float pf = grass > 0 ? 1.15 : flat > 0 ? 0.42 : 1.9;
+                float nse = GutNoise(pp * pf) * 0.76 + GutNoise(pp * pf * 3.3 + 11.0) * 0.24;
+                float dab = GutNoise(pp * (grass > 0 ? 0.7 : flat > 0 ? 0.16 : 1.4));
+                float3 paint = i.c.rgb * lerp(0.84, 1.10, floor(dab * 4.0) * 0.333333);
+
+                // Painted ground: ground_0, and ground_2 where peeled. World xz, 1 tile per 9 m,
+                // second sample at 0.37 scale to hide repeats; vertex colour only as a gentle tint.
+                float2 guv = i.w.xz / 9.0;
+                float3 g0 = SAMPLE_TEXTURE2D(_Ground0, sampler_Ground0, guv).rgb;
+                g0 *= saturate(0.55 + 1.8 * SAMPLE_TEXTURE2D(_Ground0, sampler_Ground0, guv * 0.37 + 0.31).rgb);
+                float3 g2 = SAMPLE_TEXTURE2D(_Ground2, sampler_Ground2, guv).rgb;
+                g2 *= saturate(0.55 + 1.8 * SAMPLE_TEXTURE2D(_Ground2, sampler_Ground2, guv * 0.37 + 0.31).rgb);
+                float3 tint = saturate(0.72 + 0.7 * i.c.rgb);
+                float3 groundPaint = g0 * tint;
+                float3 groundMeat = g2 * lerp(float3(1.0, 1.0, 1.0), tint, 0.4);
+                float3 clean = lerp(paint, groundPaint, flat);
+
+                // Peeled props: meat_2 triplanar with 2 projections (the weakest axis is dropped).
+                float3 an = abs(n);
+                float3 tw = max(an - min(an.x, min(an.y, an.z)), 0.0);
+                tw /= max(tw.x + tw.y + tw.z, 1e-4);
+                float3 mp = i.w * 0.7;
+                float3 propMeat = SAMPLE_TEXTURE2D(_Meat2, sampler_Meat2, mp.zy).rgb * tw.x
+                                + SAMPLE_TEXTURE2D(_Meat2, sampler_Meat2, mp.xz).rgb * tw.y
+                                + SAMPLE_TEXTURE2D(_Meat2, sampler_Meat2, mp.xy).rgb * tw.z;
+                float3 meat = lerp(propMeat, groundMeat, flat);
+
+                float cover = GutCover();
+                float resist = saturate(1.0 - i.c.a * 1.6) * (1.0 - GutWarn(i.c.rgb));
+                float peel = step(nse, cover) * step(0.001, cover) * resist;
+                float band = max(fwidth(nse) * 1.7, 0.0035);
+                float dlt = nse - cover;
+                float lip = step(0.0, dlt) * step(dlt, band) * step(0.001, cover) * resist;
+                float ink = step(0.0, -dlt) * step(-dlt, band) * step(0.001, cover) * resist;
+
+                float3 pale = lerp(float3(0.94, 0.89, 0.80), float3(0.80, 0.74, 0.64), _GutRot * 0.4);
+                float3 alb = lerp(lerp(clean, meat, peel), pale, lip);
+
                 Light sun = GetMainLight();
-                float wrap = saturate(dot(n, sun.direction) * 0.6 + 0.4);
-                float lit = smoothstep(0.12, 0.62, wrap) * lerp(0.3, 1, shade);
-                float3 light = GutAmbient(n) + sun.color * lit + GutOrbLight(i.w, n);
-                if (_Inside > 0) light = light * 0.55 + float3(1.0, 0.66, 0.32) * (0.45 + 0.75 * saturate(n.y));
-                float rim = pow(1 - saturate(dot(n, view)), 3);
-                float thin = _Sway > 0 ? 0.9 : (_Cull < 0.5 ? 0.7 : 0);
-                light += sun.color * shade * thin * pow(saturate(dot(-view, sun.direction)), 3);
-                float3 c = i.c.rgb * (light + rim * _GutSkyTop.rgb * 0.7) + i.c.rgb * i.c.a * (_Sway > 0 ? 0.6 : 2.6);
-                c += i.c.rgb * rim * _GutRot * 0.7;
-                if (wet > 0)
+                float ndl = dot(n, sun.direction);
+                float sh = 1;
+                if (_Receive > 0) sh = step(0.55, MainLightRealtimeShadow(TransformWorldToShadowCoord(i.w)));
+                // 2 lit, 1 mid, 0 a small deep cap. Cast shadow cuts the lit tone off hard.
+                float tone = ndl > 0.16 ? 2.0 : ndl > -0.50 ? 1.0 : 0.0;
+                if (sh < 0.5) tone = min(tone, 1.0);
+                float hold = saturate(max(peel, lip));
+                float3 litC = alb * (float3(0.40, 0.42, 0.44) + sun.color * 0.58);
+                float3 midC = GutShift(alb, 0, hold);
+                float3 deepC = GutShift(alb, 1, hold);
+                float3 c = tone > 1.5 ? litC : tone > 0.5 ? midC : deepC;
+                c = lerp(c, float3(0.05, 0.012, 0.018), ink);
+
+                float rim = step(0.68, 1.0 - saturate(dot(n, view))) * step(0.02, ndl) * sh * (1.0 - grass) * (1.0 - flat);
+                c += rim * lerp(float3(1.0, 0.84, 0.58), float3(0.82, 0.26, 0.10), _GutRot) * 0.40;
+                // No gloss at rot 0. A small hard wet dot from 0.5 on.
+                float wet = saturate((_GutRot - 0.5) * 4.0);
+                float spec = step(0.955, saturate(dot(n, normalize(view + sun.direction)))) * wet * sh * (1.0 - grass);
+                c += spec * float3(0.85, 0.82, 0.78) * 0.55;
+                c += GutOrbLight(i.w, n);
+                c += i.c.rgb * i.c.a * (grass > 0 ? 0.5 : 2.3);
+                if (_Inside > 0)
                 {
-                    float3 to = normalize(_GutOrb.xyz + float3(0, 1.5, 0) - i.w);
-                    float shine = pow(saturate(dot(n, normalize(to + view))), 110) * saturate(1 - distance(i.w, _GutOrb.xyz) / (_GutGlow.w * 1.2));
-                    shine += pow(saturate(dot(n, normalize(sun.direction + view))), 90) * shade * 0.5;
-                    c += wet * (shine * (_GutGlow.rgb * 0.9 + 0.25) + rim * rim * _GutSkyTop.rgb * 0.5);
+                    // The little world is lit like gold from within, and like embers at the end.
+                    float l = dot(c, float3(0.3, 0.5, 0.2));
+                    float3 gold = lerp(float3(1.5, 0.86, 0.22), float3(1.6, 0.34, 0.08), _GutRot) * (l * 1.15 + 0.08 + 0.2 * saturate(n.y));
+                    return half4(lerp(c * 0.8, gold, 0.68), 1);
                 }
-                if (_Inside > 0) return half4(c, 1);
                 return half4(GutFog(c, i.w), 1);
             }
             ENDHLSL
@@ -146,6 +201,7 @@ Shader "Gutrot/Soft"
             Tags { "LightMode"="ShadowCaster" }
             ZWrite On ColorMask 0 Cull Off
             HLSLPROGRAM
+            #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
             float3 _LightDirection;
@@ -169,6 +225,7 @@ Shader "Gutrot/Soft"
             Tags { "LightMode"="DepthOnly" }
             ZWrite On ColorMask R Cull [_Cull]
             HLSLPROGRAM
+            #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
             struct V { float4 p : SV_POSITION; float3 w : TEXCOORD0; };

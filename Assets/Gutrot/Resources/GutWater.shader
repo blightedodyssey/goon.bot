@@ -38,7 +38,13 @@ Shader "Gutrot/Water"
                 c += pow(saturate(dot(n, normalize(view + sun.direction))), 120) * sun.color * 1.2;
                 float foam = smoothstep(0.16, 0.0, deep - GutNoise(q * 3) * 0.09) + smoothstep(0.72, 0.8, GutNoise(q * float3(0.8, 1, 0.8) + 9)) * 0.1;
                 c += foam * (_GutSkyTop.rgb * 0.7 + 0.12);
-                return half4(GutFog(c, i.w), saturate(0.55 + deep * 0.3 + rim * 0.3 + foam * 0.4));
+                // Drawn in flat steps with painted ripple lines. Blue at first, blood at the end.
+                float run = GutNoise(float3(i.w.x * 1.1, _Time.y * 0.35, i.w.z * 0.45 - _Time.y * 0.5));
+                float ripple = step(0.93, 1 - abs(run * 2 - 1)), dark = step(run, 0.36);
+                float3 water = lerp(float3(0.10, 0.36, 0.62), float3(0.16, 0.006, 0.012), smoothstep(0.35, 0.95, _GutRot));
+                float3 shine = lerp(float3(0.72, 0.90, 0.98), float3(0.62, 0.07, 0.05), smoothstep(0.35, 0.95, _GutRot));
+                c = lerp(lerp(water, water * 0.66, dark), shine, saturate(ripple * 0.85 + step(0.5, foam) * 0.15));
+                return half4(GutFog(c, i.w), saturate(0.85 + deep * 0.3 + rim * 0.3 + foam * 0.4));
             }
             ENDHLSL
         }
