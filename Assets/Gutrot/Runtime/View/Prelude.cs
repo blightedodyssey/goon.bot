@@ -178,6 +178,8 @@ namespace Gutrot
         }
 
         /// <summary>It rolls past you for fun. Steps: 0 crouch, 1 roll, 2 rest.</summary>
+        int _missed;
+
         void Play(float dt, Vector3 to)
         {
             Hint = "it wants to play  ·  step aside when it rolls";
@@ -196,7 +198,8 @@ namespace Gutrot
                 if (_clock < 1.9f) return;
                 _body.Roll = 0f;
                 _step = 2; _clock = 0f;
-                if (_hold > 0f) return;
+                // It gives up on teaching you after a while, and likes you anyway.
+                if (_hold > 0f && ++_missed % 3 != 0) return;
                 Sfx.Sting();
                 _body.Jolt(0.1f);
                 _count++;

@@ -206,25 +206,46 @@ namespace Gutrot
 
         const float Near = PebbletRule.ShutAt * 0.57735f, Far = DivePlan.Wall * 0.57735f;
 
-        /// <summary>Fills one sixth of the room when shut. Local z runs from its face (0) to the wall (1).</summary>
+        /// <summary>Fills one sixth of the room when shut. Cobbles set in gum. Local z runs from its face (0) to the wall (1).</summary>
         static void Stone(MeshKit k)
         {
             const float h = 2f;
-            Color side = Tone(Look.SlateDark, 0f, 1.1f), top = Tone(Look.Slate, 0f, 1.2f);
-            Vector3 a = new Vector3(-Near, 0f, 0f), b = new Vector3(Near, 0f, 0f), c = new Vector3(Far, 0f, 1f), d = new Vector3(-Far, 0f, 1f), up = Vector3.up * h;
-            Face(a, a + up, b + up, b, side);
-            Face(d, d + up, a + up, a, side);
-            Face(b, b + up, c + up, c, side);
-            Face(a + up, d + up, c + up, b + up, top);
-            for (int i = 0; i < 9; i++)
+            Color gum = Tone(Color.Lerp(Look.Flesh, Look.Plum, 0.55f), 0.12f, 0.7f);
+            Vector3 a = new Vector3(-Near, 0f, 0.07f), b = new Vector3(Near, 0f, 0.07f), c = new Vector3(Far, 0f, 1f), d = new Vector3(-Far, 0f, 1f), up = Vector3.up * h;
+            Face(a, a + up, b + up, b);
+            Face(d, d + up, a + up, a);
+            Face(b, b + up, c + up, c);
+            Face(a + up, d + up, c + up, b + up);
+            int n = 0;
+            // The face you see: three rows of cobbles, every other row moved by half a stone.
+            for (int row = 0; row < 3; row++)
+                for (int i = 0; i < 5; i++)
+                {
+                    float x = ((i + 0.5f + row % 2 * 0.5f) / 5.5f - 0.5f) * 2f * Near;
+                    Cobble(new Vector3(x, 0.36f + row * 0.66f, 0.11f), new Vector3(Near * 0.2f, 0.36f, 0.11f));
+                }
+            for (int i = 0; i < 12; i++)
             {
-                float z = 0.12f + i / 3 * 0.34f, x = (i % 3 - 1) * 0.62f * Mathf.Lerp(Near, Far, z);
-                k.Move(new Vector3(x, h * 0.4f, z), Quaternion.identity, new Vector3(1f, 1f, 0.24f));
-                k.Prism(5, 0.85f, 0.6f, h * 0.6f + 0.35f + i * 5 % 4 * 0.22f, side, top, i * 0.7f);
+                float z = 0.2f + i / 4 * 0.31f, wide = Mathf.Lerp(Near, Far, z);
+                Cobble(new Vector3((i % 4 - 1.5f + i / 4 % 2 * 0.3f) * 0.47f * wide, h, z), new Vector3(wide * 0.27f, 0.45f + i * 5 % 4 * 0.16f, 0.19f));
             }
+            for (int side = -1; side <= 1; side += 2)
+                for (int i = 0; i < 6; i++)
+                {
+                    float z = 0.25f + i / 2 * 0.3f;
+                    Cobble(new Vector3(side * Mathf.Lerp(Near, Far, z) * 0.97f, 0.5f + i % 2 * 0.95f, z), new Vector3(0.35f, 0.5f, 0.15f));
+                }
             k.Move(Vector3.zero);
 
-            void Face(Vector3 p, Vector3 q, Vector3 r, Vector3 s, Color tone) { k.Tri(p, q, r, tone, tone, tone); k.Tri(p, r, s, tone, tone, tone); }
+            void Cobble(Vector3 at, Vector3 size)
+            {
+                n++;
+                float pale = 0.25f + n * 7 % 5 * 0.14f;
+                Color low = Color.Lerp(Look.SlateDark, Look.Plum, 0.25f), high = Color.Lerp(Look.Slate, Look.Bone, pale * 0.55f);
+                k.Move(at, Quaternion.Euler(0f, 0f, n * 37 % 23 - 11f), size);
+                k.Blob(Tone(low, 0f, 1.1f), Tone(high, 0f, 1.15f), 0.12f, n, 5, 8);
+            }
+            void Face(Vector3 p, Vector3 q, Vector3 r, Vector3 s) { k.Tri(p, q, r, gum, gum, gum); k.Tri(p, r, s, gum, gum, gum); }
         }
 
         /// <summary>The same mesh, lit up as a warning.</summary>
@@ -252,22 +273,38 @@ namespace Gutrot
         public static Mesh Disc() => Once("DangerDisc", k => k.Prism(24, 1f, 1f, 0.02f, Tone(Danger, 0.16f, 0.4f), Tone(Danger, 0.16f, 0.4f)));
 
         /// <summary>A lane from z 0 to 1, x -1 to 1.</summary>
-        public static Mesh Lane() => Once("DangerLane", k => Flat(k, 1f, 1f));
+        public static Mesh Lane() => Once("DangerLane", k => Flat(k, 1f, 1f, true));
 
         /// <summary>The sixth of the floor that a stone will cover.</summary>
-        public static Mesh Wedge() => Once("DangerWedge", k => Flat(k, Near * 0.94f, Far * 0.97f));
+        public static Mesh Wedge() => Once("DangerWedge", k => Flat(k, Near * 0.94f, Far * 0.97f, false));
 
-        static void Flat(MeshKit k, float near, float far)
+        /// <summary>Rows of thorns that point where the danger goes, inside a thin edge. The floor shows in between.</summary>
+        static void Flat(MeshKit k, float near, float far, bool outward)
         {
-            Color c = Tone(Danger, 0.16f, 0.4f);
-            // Ripples rather than a slab, so the floor still shows.
-            const int bars = 9;
-            for (int i = 0; i < bars; i++)
+            Color tip = Tone(Color.Lerp(Danger, Look.Butter, 0.45f), 0.75f), root = Tone(Danger, 0.1f, 0.3f), edge = Tone(Danger, 0.5f, 0.8f);
+            const int rows = 6, across = 7;
+            for (int r = 0; r < rows; r++)
+                for (int i = 0; i < across; i++)
+                {
+                    float z0 = (r + 0.12f) / rows, z1 = (r + 0.92f) / rows;
+                    if (!outward) (z0, z1) = (z1, z0);
+                    float x = ((i + 0.5f) / across - 0.5f) * 1.86f + (r % 2 - 0.5f) * 0.1f, w = 0.085f;
+                    float wide = Mathf.Lerp(near, far, z0), end = Mathf.Lerp(near, far, z1);
+                    Up(new Vector3((x - w) * wide, 0f, z0), new Vector3((x + w) * wide, 0f, z0), new Vector3(x * end, 0f, z1), root, root, tip);
+                }
+            const float thin = 0.03f;
+            for (int side = -1; side <= 1; side += 2)
             {
-                float z0 = i / (float)bars, z1 = (i + 0.6f) / bars, w0 = Mathf.Lerp(near, far, z0), w1 = Mathf.Lerp(near, far, z1);
-                Vector3 a = new Vector3(-w0, 0f, z0), b = new Vector3(w0, 0f, z0), e = new Vector3(w1, 0f, z1), d = new Vector3(-w1, 0f, z1);
-                k.Tri(a, d, e, c, c, c);
-                k.Tri(a, e, b, c, c, c);
+                Vector3 a = new Vector3(side * near, 0f, 0f), b = new Vector3(side * far, 0f, 1f);
+                Vector3 c = new Vector3(side * near * (1f - thin), 0f, 0f), d = new Vector3(side * far * (1f - thin), 0f, 1f);
+                Up(a, b, c, edge, edge, edge);
+                Up(c, b, d, edge, edge, edge);
+            }
+
+            // Whichever way the corners are given, the face looks up.
+            void Up(Vector3 a, Vector3 b, Vector3 c, Color ca, Color cb, Color cc)
+            {
+                if (Vector3.Cross(b - a, c - a).y > 0f) k.Tri(a, b, c, ca, cb, cc); else k.Tri(a, c, b, ca, cc, cb);
             }
         }
 

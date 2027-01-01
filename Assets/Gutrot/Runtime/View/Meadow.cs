@@ -6,6 +6,8 @@ namespace Gutrot
     /// <summary>One thing lying in the clearing.</summary>
     public sealed class Meal
     {
+        /// <summary>It has been in you already.</summary>
+        public bool Again;
         public Morsel Food;
         public Transform At;
         public Vector3 Position, Velocity;
@@ -35,6 +37,10 @@ namespace Gutrot
         public int Menace;
         /// <summary>While you look inside yourself nothing starts a jump.</summary>
         public bool Hold;
+        /// <summary>Your light keeps the small ones off. The old one does not care.</summary>
+        public bool Lit;
+        /// <summary>The biggest thing you can swallow, with whatever jaw you have.</summary>
+        public float Jaw;
         public int Turned { get; private set; }
         public System.Action<Meal> Bite;
         float _nextTurn = 4f;
@@ -273,7 +279,7 @@ namespace Gutrot
             Hunter h = m.Hunt;
             Hunter.Mood was = h.State;
             h.At = new Vector3(m.Position.x, 0f, m.Position.z);
-            bool bit = h.Tick(dt, m.Size, orb, _prey, orbRadius, orbSpeed, !Hold && !Busy(m));
+            bool bit = h.Tick(dt, m.Size, orb, _prey, orbRadius, orbSpeed, !Hold && (!Lit || m.IsGoal) && !Busy(m));
             Vector3 p = Ground.Contain(h.At, m.Size + 1f);
             float crouch = h.Warn, hop = h.State == Hunter.Mood.Stalking ? Mathf.Abs(Mathf.Sin(h.Clock * 7f)) * 0.22f : h.State == Hunter.Mood.Lunging ? 0.35f : 0f;
             p.y = Ground.Surface(p) + m.RestHeight * (1f - crouch * 0.3f) + hop * m.Size;
@@ -292,7 +298,7 @@ namespace Gutrot
             _prey = orbVelocity;
             Haunt(dt, orb, fits);
             // From the second evening on, the old ones do not lie still once you could eat them.
-            if (Goal != null && Goal.Hunt == null && Evening.Tough > 0 && Menace > 0 && Goal.Size <= fits && (Goal.Position - orb).magnitude < 16f) Wake(Goal);
+            if (Goal != null && Goal.Hunt == null && Evening.Tough > 0 && Menace > 0 && Goal.Size <= Jaw && (Goal.Position - orb).magnitude < 16f) Wake(Goal);
             for (int i = Meals.Count - 1; i >= 0; i--)
             {
                 Meal m = Meals[i];

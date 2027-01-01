@@ -41,7 +41,7 @@ namespace Gutrot
     /// <summary>What the evening does to you: water that comes and goes, a ground that breathes, a light that runs down.</summary>
     public sealed class Weather
     {
-        public const float TideTime = 64f, Low = -2.4f, High = 0.55f, LampTime = 70f, Dim = 0.35f;
+        public const float TideTime = 64f, Low = -2.4f, High = 0.55f, LampTime = 45f, Dim = 0.35f;
         public const float Quiet = 17f, Rising = 2.6f, Blowing = 4.5f;
 
         readonly Evening _evening;
@@ -77,7 +77,7 @@ namespace Gutrot
 
         void Turn() => Wind = Quaternion.Euler(0f, (float)_rng.NextDouble() * 360f, 0f) * Vector3.forward;
 
-        public void Feed(float size) => Lamp = Mathf.Min(1f, Lamp + 0.4f);
+        public void Feed(float size) => Lamp = Mathf.Min(1f, Lamp + 0.16f);
 
         /// <summary>How the current pulls at a place where the ground is this high. It circles the meadow.</summary>
         public Vector3 Current(Vector3 at, float ground, float speed)

@@ -30,6 +30,8 @@ namespace Gutrot
         Dive _dive;
         Camera _cam;
         int _dives, _won, _fedAt;
+        const float SafeLook = 3f;
+        float _looked;
         float _told;
         Power _gained;
         float _freeze, _finale = -1f, _moved;
@@ -112,7 +114,7 @@ namespace Gutrot
 
             bool resting = _paused;
             if (want.Pause) SetPaused(!_paused);
-            if (want.Restart && (_paused || _finale > 3f || _finish != null && _finish.Over)) { Restart(); return; }
+            if (want.Restart && (_paused || _finale > 3f && Last || _finish != null && _finish.Over)) { Restart(); return; }
             // Holding swallow is how you play, so only a fresh press wakes the game up.
             if (_paused && want.Swallow && !_held && !want.Pause && Application.isFocused) SetPaused(false);
             _fresh = want.Swallow && !_held && !resting;
@@ -149,7 +151,12 @@ namespace Gutrot
                 if (_prelude != null) _prelude.Tick(dt, real, want);
                 if (_finish != null) { _finish.Tick(dt, want, Score()); _eye.Back = Mathf.MoveTowards(_eye.Back, _finish.Done && _finish.Still ? 2.5f : 0f, real); }
                 _meadow.Menace = _slice < 4 || _prelude != null || _finish != null && _finish.Done || _finale >= 0f || _orb.Map.Rooms.Count < HuntRooms && _dives == 0 ? 0 : _evening.Hunters + (_orb.Radius > 1.3f ? 1 : 0);
-                _meadow.Hold = _eye.Peek > 0.4f || _sky != null && _sky.Bright;
+                // A look inside is safe for a moment, not a place to hide.
+                _looked = Mathf.Clamp(_looked + (_eye.Peek > 0.4f ? real : -0.5f * real), 0f, SafeLook + 1f);
+                _meadow.Hold = _eye.Peek > 0.4f && _looked < SafeLook;
+                _meadow.Lit = _sky != null && _sky.Bright;
+                _meadow.Jaw = _orb.Radius * _orb.Powers.Jaw;
+                if (_sky != null) _sky.Giant = _finish != null && !_finish.Done ? _finish.At : (Vector3?)null;
                 _meadow.Tick(dt, _orb.Position, _orb.Velocity, _orb.Radius, _orb.TopSpeed, _orb.Radius * Growth.Fits);
                 _eye.Tick(real, _orb, want.Peek);
                 _moved += want.Move.magnitude * real;
@@ -159,9 +166,8 @@ namespace Gutrot
             DrawHud(real);
         }
 
-        /// <summary>"-slice 1" plays the first slice as it was, without the dive.</summary>
         /// <summary>A belly you have beaten is the same belly until you eat more.</summary>
-        bool Digesting => _dives > 0 && _orb.Swallowed < _fedAt + DiveMeals;
+        bool Digesting => _dives > 0 && _orb.Fresh < _fedAt + DiveMeals;
         bool CanDive => !Digesting && _slice > 1 && _prelude == null && (_finish == null || !_finish.Done) && _finale < 0f && _eye.Peek > 0.9f && _orb.Map.Rooms.Count >= DiveRooms;
 
         void TickDive(float real, float dt, Intent want)
@@ -169,7 +175,7 @@ namespace Gutrot
             _dive.Tick(real, dt, want);
             if (!_dive.Done) return;
             _orb.Spare(2.5f);
-            _fedAt = _orb.Swallowed;
+            _fedAt = _orb.Fresh;
             if (_dive.Won)
             {
                 DiveRun run = _dive.Run;
@@ -217,7 +223,7 @@ namespace Gutrot
             else if (_finale > 7f && !Last) { big = Evening.All[_life.Evening + 1].Name; small = _finale > 8f ? Evening.All[_life.Evening + 1].Line : ""; }
             else if (_finale > 2f && _finale < 6f) { big = "It fits."; small = $"{_orb.Map.Rooms.Count} rooms now live in you"; }
             else if (_finale >= 6f && Last) hint = Hands.Pad ? "SELECT: start again in a new world" : "R: start again in a new world";
-            else if (_finish != null && _finish.Hint != "") hint = _finish.Hint;
+            else if (_finish != null && _finish.Hint != "" && !_sky.Urgent) hint = _finish.Hint;
             else if (_sky != null && _sky.Hint != "") hint = _sky.Hint;
             else if (_life.Evening == 0 && _moved < 1.2f) hint = Hands.Pad ? "LEFT STICK to drift  ·  RIGHT STICK to look" : "W A S D to drift  ·  mouse to look";
             else if (_life.Evening == 0 && _orb.Swallowed < 3) hint = Hands.Pad ? "hold RIGHT TRIGGER to turn inside out" : "hold LEFT MOUSE to turn inside out";

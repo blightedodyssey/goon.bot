@@ -59,7 +59,7 @@ namespace Gutrot
                 i.Swallow = eye.Peek > 0.95f && _peekSince % 0.5f < 0.1f;
                 return i;
             }
-            bool big = meadow.Goal != null && orb.Powers.CanSwallow(orb.Radius, meadow.Goal.Size);
+            bool big = meadow.Goal != null && (meadow.Goal.Hunt != null || orb.Powers.CanSwallow(orb.Radius, meadow.Goal.Size));
             Meal goal = null;
             float best = float.MaxValue;
             bool spitting = _clock > _spitAt && orb.Map.Meals > 2 && orb.PetalCount > 0;

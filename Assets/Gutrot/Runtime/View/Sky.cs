@@ -9,6 +9,10 @@ namespace Gutrot
         /// <summary>One line, and only while it matters.</summary>
         public string Hint { get; private set; } = "";
         public bool Bright => _weather.Bright;
+        /// <summary>The ground is breathing. Nothing else you could be told matters more.</summary>
+        public bool Urgent => _weather.Warn > 0f;
+        /// <summary>The one who raised you, while it lies there. Close to it you are safe from any wind.</summary>
+        public Vector3? Giant;
 
         Weather _weather;
         Evening _evening;
@@ -57,6 +61,7 @@ namespace Gutrot
         /// <summary>Anything big enough, right next to you on the side the wind comes from.</summary>
         bool Sheltered()
         {
+            if (Giant.HasValue && Vector2.Distance(new Vector2(Giant.Value.x, Giant.Value.z), new Vector2(_orb.Position.x, _orb.Position.z)) < Elder.Touch(_orb.Radius) + 3f) return true;
             foreach (Meal m in _meadow.Meals)
             {
                 if (m.Size < _orb.Radius * 0.75f || m.Hunt != null || m.Inhaled) continue;

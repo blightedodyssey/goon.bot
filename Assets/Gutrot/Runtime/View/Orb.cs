@@ -44,6 +44,8 @@ namespace Gutrot
         Meal _rammed;
 
         public float TopSpeed => 5.6f * Mathf.Sqrt(Radius / Growth.StartRadius) * Powers.Speed;
+        /// <summary>Meals that were not in you before. Spitting one out and eating it again is not a meal.</summary>
+        public int Fresh { get; private set; }
         public bool HasBurst { get; private set; }
         public int Bites { get; private set; }
         /// <summary>For tests: the next bite is the last.</summary>
@@ -51,7 +53,7 @@ namespace Gutrot
         float _safe;
 
         /// <summary>A hunter bites back, so it only goes down while it is limp or worn out. Then it folds up small.</summary>
-        bool FitsIn(Meal m) => m.Hunt == null ? Powers.CanSwallow(Radius, m.Size) : m.Limp && Powers.CanSwallow(Radius, m.IsGoal ? m.Size : m.Size * 0.62f);
+        bool FitsIn(Meal m) => m.Hunt == null ? Powers.CanSwallow(Radius, m.Size) : m.Limp && (m.IsGoal || Powers.CanSwallow(Radius, m.Size * 0.62f));
 
         /// <summary>A hunter got you. It costs two petals and your last meal. With no petals left, you burst.</summary>
         void Bitten(Meal by) => Hurt(by.Position, 2);
@@ -360,12 +362,13 @@ namespace Gutrot
                 var r = m.At.GetComponent<MeshRenderer>();
                 r.sharedMaterial = m.Hunt != null ? Look.Turned : Look.Inside;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                _bulk += Growth.BulkFrom(m.Size) * Powers.Hunger * (m.Hunt != null ? 2f : 1f);
+                _bulk += Growth.BulkFrom(m.Size) * (m.Again ? 1f : Powers.Hunger * (m.Hunt != null ? 2f : 1f));
+                if (!m.Again) Fresh++;
                 _skin.Regrow(Look.Of(m.Food.Kind));
                 Swallowed++;
                 if (m.Hunt != null) AteHunters++;
                 if (m.IsGoal) AteTooth = true;
-                if (m.Food.Kind == FoodKind.Glowgrub) AteGrub?.Invoke(m.Size);
+                if (m.Food.Kind == FoodKind.Glowgrub && !m.Again) AteGrub?.Invoke(m.Size);
             }
         }
 
@@ -405,6 +408,7 @@ namespace Gutrot
             shot.Velocity = aim * (15f * pace) + Vector3.up * lift + Velocity * (mark.HasValue ? 0f : 0.5f);
             shot.Loose = true;
             shot.SpatFor = 0.7f;
+            shot.Again = true;
             shot.Spin = 700f;
             shot.Appear = 0.35f;
             Velocity -= aim * (4.5f * pace);

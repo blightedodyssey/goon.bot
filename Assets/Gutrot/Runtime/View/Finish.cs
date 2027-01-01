@@ -18,7 +18,9 @@ namespace Gutrot
         public bool Done => _part != Part.Wait;
         public bool Still => _part == Part.Dark || _part == Part.Dawn || _part == Part.End;
         public bool Over => _part == Part.End && _clock > 4f;
-        public bool Ready => Done || _orb.Powers.CanSwallow(_orb.Radius, _evening.GoalSize);
+        /// <summary>Once you were big enough you stay big enough, whatever you spit or lose on the way.</summary>
+        public bool Ready => _ready |= Done || _orb.Powers.CanSwallow(_orb.Radius, _evening.GoalSize);
+        public Vector3 At => _at;
 
         public static readonly Vector3 Spot = new Vector3(0f, 0f, 14f);
         const float HoldTime = 5.5f, ChildSize = 0.26f;
@@ -32,6 +34,7 @@ namespace Gutrot
         Vector3 _at = Spot, _childAt, _childFace;
         float _clock, _hold, _struggle, _hop, _now, _shotAt;
         int _bites;
+        bool _ready;
 
         public void Build(Orb orb, Meadow meadow, Eye eye, Evening evening, int seed)
         {
@@ -118,6 +121,7 @@ namespace Gutrot
 
             _body.gameObject.SetActive(false);
             _meadow.Soothe();
+            _meadow.Carry = null;
             _orb.Drag = Vector3.zero;
             _orb.Feed();
             Game.Shake(0.8f);
@@ -142,7 +146,7 @@ namespace Gutrot
         void Child(float dt)
         {
             // It likes to stand where you can see it past yourself.
-            Vector3 spot = Flat(_orb.Position) + Quaternion.Euler(0f, _eye.Yaw + 72f, 0f) * Vector3.forward * (_orb.Radius + 3.6f);
+            Vector3 spot = Flat(Ground.Contain(Flat(_orb.Position) + Quaternion.Euler(0f, _eye.Yaw + 72f, 0f) * Vector3.forward * (_orb.Radius + 3.6f), 3f));
             Vector3 to = spot - _childAt;
             const float want = 0.6f;
             bool moving = to.magnitude > want;

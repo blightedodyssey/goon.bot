@@ -2,10 +2,12 @@
 
 **The one thing limiting us now:** only bots have played the whole game. Nobody knows yet
 if it is fun, fair, or an hour long.
-**So the next effort goes to:** live tests by people. Until then: an independent audit and a Windows build.
+**So the next effort goes to:** live tests by people. The worry to check first is length: a bot that never dies
+needs about 11 minutes after the opening.
 
 | Ready to test | Sheet | Run |
 |---|---|---|
+| **Start here: the whole game** | [PLAYTEST8.md](PLAYTEST8.md) | `tools/play.sh slice-8` |
 | Slice 1: swallow and spit | [PLAYTEST.md](PLAYTEST.md) | `tools/play.sh slice-2 -slice 1 -seed 5` |
 | Slice 2: the dive | [PLAYTEST2.md](PLAYTEST2.md) | `tools/play.sh slice-2 -seed 7` |
 | Slice 3: powers | [PLAYTEST3.md](PLAYTEST3.md) | `tools/play.sh slice-3 -seed 21` |
@@ -16,7 +18,7 @@ if it is fun, fair, or an hour long.
 
 | Next | Waiting behind it |
 |---|---|
-| Live tests, audit, Windows build | Menus, saving, music, polish |
+| Live tests, then length and difficulty | Menus, saving, music, polish |
 
 **Not now:** menus, saving, settings, music, final art, Windows packaging, trailer.
 
