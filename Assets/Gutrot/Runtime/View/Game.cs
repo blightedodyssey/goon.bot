@@ -16,6 +16,8 @@ namespace Gutrot
         static Life _carry;
         Life _life;
         float _burst = -1f, _born;
+        Prelude _prelude;
+        static bool _storyTold, _fadeIn;
 
         Meadow _meadow;
         Orb _orb;
@@ -52,7 +54,9 @@ namespace Gutrot
             Fx.Build(transform);
             Sfx.Build(transform);
             _meadow = new GameObject("Meadow").AddComponent<Meadow>();
-            _meadow.Build(seed);
+            float pilot = Arg("-pilot", 0f);
+            bool prelude = _slice > 4 && !_storyTold && Arg("-prelude", pilot > 0f ? 0f : 1f) > 0f;
+            _meadow.Build(seed, prelude);
             _orb = new GameObject("Orb").AddComponent<Orb>();
             _orb.Build(_meadow, seed);
             _life = _carry ?? new Life { Radius = Growth.StartRadius };
@@ -60,12 +64,13 @@ namespace Gutrot
             _won = _life.Won;
             if (_life.Bursts > 0) _orb.Reborn(_life.Radius, _life.Kept);
             _orb.Fragile = Arg("-fragile", 0f) > 0f;
+            if (prelude) { _prelude = new GameObject("Prelude").AddComponent<Prelude>(); _prelude.Build(_orb, _meadow, seed, Arg("-years", 0f) > 0f); }
             _eye = cam.gameObject.AddComponent<Eye>();
             _eye.Build(cam, _orb.Position);
+            if (prelude) _eye.Back = 3.4f;
             _hud = new GameObject("Hud").AddComponent<Hud>();
             _hud.Build(seed);
 
-            float pilot = Arg("-pilot", 0f);
             if (pilot > 0f)
             {
                 QualitySettings.vSyncCount = 0;
@@ -87,13 +92,14 @@ namespace Gutrot
         void Update()
         {
             float real = Mathf.Min(Time.unscaledDeltaTime, 1f / 20f);
-            Intent want = _pilot == null ? Hands.Read() : _dive != null ? _dive.Think(real) : _pilot.Think(_orb, _meadow, _eye, real);
+            Intent want = _pilot == null ? Hands.Read() : _dive != null ? _dive.Think(real) : _prelude != null ? _prelude.Think(_eye, real) : _pilot.Think(_orb, _meadow, _eye, real);
 
+            bool resting = _paused;
             if (want.Pause) SetPaused(!_paused);
             if (want.Restart && (_paused || _finale > 3f)) { Restart(); return; }
             // Holding swallow is how you play, so only a fresh press wakes the game up.
             if (_paused && want.Swallow && !_held && !want.Pause && Application.isFocused) SetPaused(false);
-            _fresh = want.Swallow && !_held;
+            _fresh = want.Swallow && !_held && !resting;
             _held = want.Swallow;
             if (Screen.width != _width) { _width = Screen.width; Look.FitResolution(); }
 
@@ -118,9 +124,12 @@ namespace Gutrot
             else if (!_paused)
             {
                 _eye.Turn(want.Look);
+                if (_prelude != null) _prelude.Push(dt);
                 _orb.Tick(dt, want, _eye.Yaw, _eye.Peek);
-                _meadow.Menace = _slice < 4 || _finale >= 0f || _orb.Map.Rooms.Count < HuntRooms ? 0 : 1 + (_orb.Radius > 1f ? 1 : 0) + (_orb.Radius > 1.6f ? 1 : 0);
-                _meadow.Tick(dt, _orb.Position, _orb.Velocity, _orb.Radius, _orb.TopSpeed, _orb.Radius * _orb.Powers.Jaw);
+                if (_prelude != null) _prelude.Tick(dt, real, want);
+                _meadow.Menace = _slice < 4 || _prelude != null || _finale >= 0f || _orb.Map.Rooms.Count < HuntRooms && _dives == 0 ? 0 : 1 + (_orb.Radius > 1f ? 1 : 0) + (_orb.Radius > 1.6f ? 1 : 0);
+                _meadow.Hold = _eye.Peek > 0.4f;
+                _meadow.Tick(dt, _orb.Position, _orb.Velocity, _orb.Radius, _orb.TopSpeed, _orb.Radius * Growth.Fits);
                 _eye.Tick(real, _orb, want.Peek);
                 _moved += want.Move.magnitude * real;
                 _peeked |= _eye.Peek > 0.9f;
@@ -130,16 +139,20 @@ namespace Gutrot
         }
 
         /// <summary>"-slice 1" plays the first slice as it was, without the dive.</summary>
-        bool CanDive => _slice > 1 && _finale < 0f && _eye.Peek > 0.9f && _orb.Map.Rooms.Count >= DiveRooms;
+        bool CanDive => _slice > 1 && _prelude == null && _finale < 0f && _eye.Peek > 0.9f && _orb.Map.Rooms.Count >= DiveRooms;
 
         void TickDive(float real, float dt, Intent want)
         {
             _dive.Tick(real, dt, want);
             if (!_dive.Done) return;
+            _orb.Spare(2.5f);
             if (_dive.Won)
             {
                 DiveRun run = _dive.Run;
-                _gained = Power.Roll(new System.Random(_seed * 17 + _dives), run.Plan.Heart.Kind, run.Plan.Rooms.Length, run.Petals, _won++);
+                var luck = new System.Random(_seed * 17 + _dives);
+                // Whoever has eaten hunters may come out with their hunger.
+                FoodKind kind = _orb.AteHunters > 0 && luck.NextDouble() < 0.3 ? FoodKind.OldTooth : run.Plan.Heart.Kind;
+                _gained = Power.Roll(luck, kind, run.Plan.Rooms.Length, run.Petals, _won++);
                 if (_slice > 2) _gained = _orb.Digest(_gained); else _orb.Feed();
                 _told = 4.5f;
                 Sfx.Sting();
@@ -156,9 +169,10 @@ namespace Gutrot
             _hud.Tint(Look.Butter);
             _hud.List(Held());
             _born += real;
-            _hud.Cover(_life.Bursts > 0 ? 1f - Mathf.Clamp01(_born / 1.5f) : 0f);
+            _hud.Cover(_prelude != null ? _prelude.Cover : _fadeIn ? 1f - Mathf.Clamp01(_born / 1.5f) : 0f);
             bool bigEnough = _orb.Powers.CanSwallow(_orb.Radius, Meadow.ToothSize);
-            if (_paused) { big = "resting"; small = Hands.Pad ? "START: keep eating  ·  SELECT: new world" : "Esc or click: keep eating  ·  R: new world  ·  F10: quit"; }
+            if (_paused) { big = "resting"; small = Hands.Pad ? "START: keep eating  ·  SELECT: new world" : "Esc or click: keep eating  ·  R: new world  ·  F10: quit"; if (_prelude != null) small = Hands.Pad ? "START: go on  ·  SELECT: skip the opening" : "Esc or click: go on  ·  R: skip the opening  ·  F10: quit"; }
+            else if (_prelude != null) { hint = _prelude.Hint; big = _prelude.Big; small = _prelude.Small; }
             else if (_dive != null) hint = _dive.Hint;
             else if (_told > 0f) { _told -= real; Hail(out big, out small); }
             else if (_finale > 2f && _finale < 6f) { big = "It fits."; small = $"{_orb.Map.Rooms.Count} rooms now live in you"; }
@@ -173,7 +187,7 @@ namespace Gutrot
             else if (bigEnough) hint = "the Old Tooth fits now";
 
             float from = Growth.StartRadius, to = Meadow.ToothSize / _orb.Powers.Jaw;
-            _hud.Tick(real, hint, _dive != null ? -1f : (_orb.Radius - from) / (to - from), big, small, _paused);
+            _hud.Tick(real, hint, _dive != null || _prelude != null ? -1f : (_orb.Radius - from) / (to - from), big, small, _paused);
         }
 
         /// <summary>You come apart, slowly, and watch it. Then the world is another one.</summary>
@@ -183,7 +197,7 @@ namespace Gutrot
             {
                 _burst = 0f;
                 _life.Bursts++;
-                _life.Radius = Growth.LastStage(_orb.Radius);
+                _life.Radius = Growth.LastStage(Mathf.Max(_orb.Peak, _life.Radius));
                 _life.Kept = _orb.Powers.KeepOne(new System.Random(_seed * 13 + _life.Bursts));
                 _life.Won = _won;
                 Debug.Log($"PILOT: burst {_life.Bursts}, back to {_life.Radius:0.00}, kept {(_life.Kept.HasValue ? _life.Kept.Value.Tier + " " + _life.Kept.Value.Name : "nothing")}");
@@ -193,15 +207,22 @@ namespace Gutrot
             float speed = _freeze > 0f ? 0.02f : Mathf.Lerp(0.25f, 1f, _burst / 2f);
             Time.timeScale = speed;
             _orb.Tick(real * speed, new Intent(), _eye.Yaw, 0f);
+            if (_prelude != null) _prelude.Lost(real * speed);
             _eye.Turn(new Vector2(real * 14f, 0f));
             _eye.Tick(real, _orb, false);
             _hud.Cover(Mathf.InverseLerp(2.4f, 3.4f, _burst));
             string big = _burst < 3.2f ? "" : _life.Kept.HasValue ? _life.Kept.Value.Name : "Nothing stayed.";
             string small = _burst < 3.2f ? "" : _life.Kept.HasValue ? $"{_life.Kept.Value.Tier.ToString().ToLowerInvariant()}  ·  this stays with you" : "but you are still hungry";
+            if (_prelude != null)
+            {
+                big = _burst < 3.2f ? "" : _prelude.Held ? "Too much to hold." : "It held you to the end.";
+                small = _burst < 5f ? "" : "one small piece of you rolled away into the grass";
+                _life.Kept = null;
+            }
             _hud.Tint(_life.Kept.HasValue ? Beads.Of(_life.Kept.Value.Tier) : Look.Bone);
             _hud.Tick(real, "", -1f, big, small, false);
-            if (_burst < 6f) return;
-            _carry = _life;
+            if (_burst < (_prelude != null ? 8.5f : 6f)) return;
+            if (_prelude == null) _carry = _life;
             _pilot?.NextLife();
             Restart();
         }
@@ -256,6 +277,8 @@ namespace Gutrot
 
         void Restart()
         {
+            _storyTold = true;
+            _fadeIn = _prelude != null || _burst >= 0f;
             _nextSeed = UnityEngine.Random.Range(1, 65536);
             Time.timeScale = 1f;
             AudioListener.pause = false;

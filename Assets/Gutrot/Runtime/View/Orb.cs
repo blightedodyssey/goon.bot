@@ -50,17 +50,18 @@ namespace Gutrot
         bool FitsIn(Meal m) => m.Hunt == null ? Powers.CanSwallow(Radius, m.Size) : m.Limp && Powers.CanSwallow(Radius, m.Size * 0.62f);
 
         /// <summary>A hunter got you. It costs two petals and your last meal. With no petals left, you burst.</summary>
-        void Bitten(Meal by)
+        void Bitten(Meal by) => Hurt(by.Position, 2);
+
+        public void Hurt(Vector3 from, int petals)
         {
             if (_safe > 0f || HasBurst || AteTooth) return;
             Bites++;
             _safe = 1.5f;
-            Vector3 away = Position - by.Position;
+            Vector3 away = Position - from;
             away.y = 0f;
             away = away.sqrMagnitude > 1e-4f ? away.normalized : -Face;
             if (PetalCount == 0 || Fragile) { Burst(); return; }
-            _skin.Shed();
-            _skin.Shed();
+            for (int i = 0; i < petals; i++) _skin.Shed();
             if (_falling.Count == 0 && Map.Meals > 1)
             {
                 Morsel lost = TakeBack();
@@ -69,6 +70,7 @@ namespace Gutrot
                 m.Velocity = new Vector3(-away.z, 0f, away.x) * 4f + Vector3.up * 6f;
                 m.Loose = true;
                 m.SpatFor = 0.5f;
+                m.Dropped = true;
             }
             Velocity = away * (TopSpeed * 1.9f);
             _jelly = 0.18f;
@@ -80,13 +82,17 @@ namespace Gutrot
             Fx.Puff(Position, Look.Skin, 24, Radius * 0.14f, 6f);
         }
 
-        void Burst()
+        public void Burst()
         {
             HasBurst = true;
             Velocity = Vector3.zero;
             _belly.Scatter(Radius);
             _skin.gameObject.SetActive(false);
             _shadow.gameObject.SetActive(false);
+            if (_rider != null) _rider.gameObject.SetActive(false);
+            foreach (Falling f in _falling) Destroy(f.At.gameObject);
+            _falling.Clear();
+            Sfx.Breath(0f, 0f, Radius);
             _beads?.Clear();
             Sfx.Pop(3f);
             Sfx.Gulp(3f, 1f);
@@ -108,6 +114,41 @@ namespace Gutrot
             _hover = Position.y;
             if (kept.HasValue) Powers.Add(kept.Value);
             _meadow.Calm = Powers.Calm;
+        }
+
+        /// <summary>A moment in which nothing can bite you.</summary>
+        public void Spare(float seconds) => _safe = Mathf.Max(_safe, seconds);
+        /// <summary>The biggest you have been in this life.</summary>
+        public float Peak { get; private set; }
+        public int AteHunters { get; private set; }
+
+        /// <summary>Set from outside: wind that drags you, a thing your spit aims for, and a skin stretched too far.</summary>
+        public Vector3 Drag;
+        public Vector3? Mark;
+        public float Swell = 1f;
+
+        public void Place(Vector3 at)
+        {
+            _hover = at.y = Ground.Height(at) + Radius * 1.3f;
+            Position = at;
+            Velocity = Vector3.zero;
+        }
+
+        public void Nudge(Vector3 at) => Position = new Vector3(at.x, Position.y, at.z);
+
+        /// <summary>Years in one moment: a size, a belly with that many meals, and powers.</summary>
+        public void Grow(float radius, int meals, params Power[] powers)
+        {
+            _bulk = radius * radius * radius;
+            Radius = radius;
+            var rng = new System.Random(meals);
+            while (Map.Meals < meals)
+            {
+                _belly.Show(Map.Add(new Morsel((FoodKind)rng.Next(6), radius * 0.5f), out Room near), 0f);
+                _belly.Redraw(near);
+            }
+            while (PetalCount < OrbSkin.Petals) _skin.Regrow(Look.Honey);
+            foreach (Power p in powers) Powers.Add(p);
         }
 
         Morsel TakeBack()
@@ -210,7 +251,7 @@ namespace Gutrot
             flat = Vector3.Lerp(flat, wish * top, 1f - Mathf.Exp(-(wish.sqrMagnitude > 0.01f ? 7.5f : 4.5f) * dt));
             Velocity = flat;
 
-            Vector3 p = Ground.Contain(Position + flat * dt, Radius + 2f);
+            Vector3 p = Ground.Contain(Position + (flat + Drag) * dt, Radius + 2f);
             foreach (Meal m in _meadow.Meals)
             {
                 Vector3 gap = p - m.Position;
@@ -323,6 +364,7 @@ namespace Gutrot
                 _bulk += Growth.BulkFrom(m.Size) * Powers.Hunger * (m.Hunt != null ? 2f : 1f);
                 _skin.Regrow(Look.Of(m.Food.Kind));
                 Swallowed++;
+                if (m.Hunt != null) AteHunters++;
                 if (m.Food.Kind == FoodKind.OldTooth) AteTooth = true;
             }
         }
@@ -352,13 +394,15 @@ namespace Gutrot
 
             Vector3 aim = Quaternion.Euler(0f, cameraYaw, 0f) * Vector3.forward;
             Meal pod = NearestPod(aim);
-            if (pod != null) aim = (pod.Position - Position).normalized;
+            Vector3? mark = pod?.Position;
+            if (Mark.HasValue && Vector3.Angle(aim, new Vector3(Mark.Value.x - Position.x, 0f, Mark.Value.z - Position.z)) < 28f) mark = Mark;
+            if (mark.HasValue) aim = (mark.Value - Position).normalized;
             // Just enough lift to fall onto the pod, however far it is.
-            float lift = pod != null ? Meadow.Gravity * 0.5f * (pod.Position - Position).magnitude / (15f * pace) : 3f;
+            float lift = mark.HasValue ? Meadow.Gravity * 0.5f * (mark.Value - Position).magnitude / (15f * pace) : 3f;
             Face = aim;
             Meal shot = _meadow.Spawn(food, Position);
             shot.Position = Position + aim * (Radius + food.Size);
-            shot.Velocity = aim * (15f * pace) + Vector3.up * lift + Velocity * (pod != null ? 0f : 0.5f);
+            shot.Velocity = aim * (15f * pace) + Vector3.up * lift + Velocity * (mark.HasValue ? 0f : 0.5f);
             shot.Loose = true;
             shot.SpatFor = 0.7f;
             shot.Spin = 700f;
@@ -419,7 +463,7 @@ namespace Gutrot
             for (int i = _meadow.Meals.Count - 1; i >= 0; i--)
             {
                 Meal shot = _meadow.Meals[i];
-                if (shot.SpatFor <= 0f || shot.Velocity.sqrMagnitude < 9f) continue;
+                if (shot.SpatFor <= 0f || shot.Dropped || shot.Velocity.sqrMagnitude < 9f) continue;
                 for (int j = _meadow.Meals.Count - 1; j >= 0; j--)
                 {
                     Meal hit = _meadow.Meals[j];
@@ -475,6 +519,7 @@ namespace Gutrot
         void Draw(float dt, float peek)
         {
             Radius = Mathf.Lerp(Radius, Growth.Radius(_bulk), 1f - Mathf.Exp(-6f * dt));
+            Peak = Mathf.Max(Peak, Radius);
             _stretchSpeed += ((1f - _stretch) * 260f - _stretchSpeed * 15f) * dt;
             _stretch = Mathf.Clamp(_stretch + _stretchSpeed * dt, 0.62f, 1.5f);
             _jelly *= Mathf.Exp(-4.5f * dt);
@@ -489,12 +534,12 @@ namespace Gutrot
             float along = _stretch * (1f + speed * 0.05f), across = 1f / Mathf.Sqrt(along);
             transform.position = Position;
             _body.rotation = Quaternion.LookRotation(Face) * Quaternion.Euler(speed * 7f, 0f, 0f);
-            _body.localScale = new Vector3(across, across, along) * Radius;
+            _body.localScale = new Vector3(across, across, along) * (Radius * Swell);
             _shadow.localScale = Vector3.one * (Radius * 1.9f);
 
             _skin.Openness = Mathf.Max(_mouth.Openness, _spitPulse * 0.5f);
             _skin.BulgeAt = _bulge;
-            _skin.Jelly = _jelly + _strain * 0.03f;
+            _skin.Jelly = _jelly + _strain * 0.03f + (Swell - 1f) * 0.09f;
             _skin.Lift = Mathf.Clamp01(speed);
             _skin.Tuck = peek;
             _skin.Refresh(dt);

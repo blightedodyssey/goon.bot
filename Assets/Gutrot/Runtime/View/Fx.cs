@@ -34,6 +34,14 @@ namespace Gutrot
             draw.enableGPUInstancing = false;
         }
 
+        /// <summary>One blob going one way, for wind.</summary>
+        public static void Stream(Vector3 at, Vector3 velocity, Color colour, float size)
+        {
+            Color c = colour.linear;
+            c.a = 0.4f;
+            _puffs.Emit(new ParticleSystem.EmitParams { position = at, velocity = velocity, startSize = size, startLifetime = 0.6f, startColor = c }, 1);
+        }
+
         public static void Puff(Vector3 at, Color colour, int count, float size, float speed)
         {
             for (int i = 0; i < count; i++)

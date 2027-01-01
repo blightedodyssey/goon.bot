@@ -135,6 +135,8 @@ namespace Gutrot
         public static void Pop(float size) => Say(_pop, 0.9f, Deep(size) * 1.1f);
         public static void Bump(float r, float hit) => Say(_bump, Mathf.Clamp01(hit * 0.08f), Deep(r));
         public static void Tonk(float r) => Say(_tonk, 0.5f, Deep(r));
+        /// <summary>Only ever means one thing: something is about to jump at you.</summary>
+        public static void Snarl() => Say(_open, 1f, 0.55f);
         public static void Sting() => Say(_sting, 0.9f, 1f, 0f);
         public static void Land(FoodKind kind, int rooms) => Say(_notes[(int)kind % _notes.Length], 0.4f, rooms % 8 == 0 ? 2f : 1f, 0.004f);
 

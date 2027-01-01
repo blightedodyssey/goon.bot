@@ -7,6 +7,8 @@ namespace Gutrot
     {
         public float Yaw { get; private set; }
         public float Peek { get; private set; }
+        /// <summary>Stands further back and lower, for company that is much bigger than you.</summary>
+        public float Back;
         float _pitch = 13f, _swing, _shake, _distance = 3.6f, _sinceInhale = 9f;
         Vector3 _follow;
         Camera _cam;
@@ -28,12 +30,12 @@ namespace Gutrot
 
             Vector3 lead = orb.Position + orb.Velocity * 0.12f + Vector3.up * (R * 0.55f);
             _follow = Vector3.Lerp(_follow, lead, 1f - Mathf.Exp(-9f * dt));
-            _distance = Mathf.Lerp(_distance, R * 5.4f + 0.9f, 1f - Mathf.Exp(-3f * dt));
+            _distance = Mathf.Lerp(_distance, R * 5.4f + 0.9f + Back, 1f - Mathf.Exp(-3f * dt));
             _sinceInhale = orb.Inhaling ? 0f : _sinceInhale + dt;
             _swing = Mathf.Lerp(_swing, _sinceInhale < 0.6f ? 1f : 0f, 1f - Mathf.Exp(-3.5f * dt));
 
             // Breathing in moves the view a little to the side, and it stays there through a chain of gulps.
-            Quaternion look = Quaternion.Euler(_pitch - _swing * 3f, Yaw + _swing * 6f, 0f);
+            Quaternion look = Quaternion.Euler(_pitch - _swing * 3f - Mathf.Min(Back * 2.4f, 9f), Yaw + _swing * 6f, 0f);
             Vector3 at = _follow - look * Vector3.forward * (_distance * (1f - _swing * 0.1f));
             at.y = Mathf.Max(at.y, Ground.Height(at) + 0.25f);
 

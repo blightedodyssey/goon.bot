@@ -11,6 +11,8 @@ namespace Gutrot
         public Vector3 Position, Velocity;
         public float Spin, Strain, SpatFor, NextHop, Stunned, Appear = 1f;
         public bool IsPod, Loose, Inhaled;
+        /// <summary>Knocked out of you, not aimed at anything.</summary>
+        public bool Dropped;
         public int Seed;
         /// <summary>Set once it has turned and hunts you.</summary>
         public Hunter Hunt;
@@ -29,6 +31,8 @@ namespace Gutrot
 
         /// <summary>How many hunters there may be at once.</summary>
         public int Menace;
+        /// <summary>While you look inside yourself nothing starts a jump.</summary>
+        public bool Hold;
         public int Turned { get; private set; }
         public System.Action<Meal> Bite;
         float _nextTurn = 4f;
@@ -40,17 +44,20 @@ namespace Gutrot
 
         public readonly List<Meal> Meals = new List<Meal>();
         System.Random _rng;
+        bool _bare;
         Mesh _pod;
 
-        public void Build(int seed)
+        /// <summary>Bare is the prelude: no food, a wide clearing in the middle, and no dead giant on the horizon yet.</summary>
+        public void Build(int seed, bool bare = false)
         {
+            _bare = bare;
             _rng = new System.Random(seed);
             _pod = Model("Pod", 0) ?? Shapes.Pod();
             Solid("Ground", GroundMesh(), Look.Solid, false);
             Solid("Grass", GrassMesh(), Look.Grass, false);
             TallGrass();
             Mesh beast = Model("Beast", 0);
-            if (beast != null)
+            if (beast != null && !bare)
             {
                 Transform b = Solid("Beast", beast, Look.Solid, false);
                 b.position = new Vector3(10f, -3f, 104f);
@@ -68,6 +75,7 @@ namespace Gutrot
                 t.localScale = Vector3.one * F(14f, 24f);
             }
 
+            if (bare) return;
             Meal tooth = Spawn(new Morsel(FoodKind.OldTooth, ToothSize), ToothSpot);
             tooth.At.rotation = Quaternion.Euler(0f, 180f, 0f);
 
@@ -229,12 +237,20 @@ namespace Gutrot
             if (maw != null) Destroy(maw.gameObject);
         }
 
+        /// <summary>One at a time, so stepping out of one jump never puts you in the next.</summary>
+        bool Busy(Meal but)
+        {
+            foreach (Meal m in Meals)
+                if (m != but && m.Hunt != null && (m.Hunt.State == Hunter.Mood.Crouching || m.Hunt.State == Hunter.Mood.Lunging)) return true;
+            return false;
+        }
+
         void Prowl(Meal m, float dt, Vector3 orb, float orbRadius, float orbSpeed)
         {
             Hunter h = m.Hunt;
             Hunter.Mood was = h.State;
             h.At = new Vector3(m.Position.x, 0f, m.Position.z);
-            bool bit = h.Tick(dt, m.Size, orb, _prey, orbRadius, orbSpeed);
+            bool bit = h.Tick(dt, m.Size, orb, _prey, orbRadius, orbSpeed, !Hold && !Busy(m));
             Vector3 p = Ground.Contain(h.At, m.Size + 1f);
             float crouch = h.Warn, hop = h.State == Hunter.Mood.Stalking ? Mathf.Abs(Mathf.Sin(h.Clock * 7f)) * 0.22f : h.State == Hunter.Mood.Lunging ? 0.35f : 0f;
             p.y = Ground.Height(p) + m.RestHeight * (1f - crouch * 0.3f) + hop * m.Size;
@@ -242,7 +258,7 @@ namespace Gutrot
             m.Strain = Mathf.Max(m.Strain, crouch * 1.4f);
             m.At.rotation = Quaternion.LookRotation(h.Facing) * Quaternion.Euler(crouch * -14f + (h.State == Hunter.Mood.Lunging ? 22f : 0f), 0f,
                 h.State == Hunter.Mood.Stunned ? 70f : h.State == Hunter.Mood.Tired ? Mathf.Sin(h.Clock * 9f) * 9f : 0f);
-            if (was != h.State && h.State == Hunter.Mood.Crouching) Sfx.Tonk(2.6f);
+            if (was != h.State && h.State == Hunter.Mood.Crouching) Sfx.Snarl();
             if (was != h.State && h.State == Hunter.Mood.Lunging) Sfx.Open(1.6f);
             if (bit) Bite?.Invoke(m);
             if (h.LostInterest) Calmed(m);
@@ -326,7 +342,7 @@ namespace Gutrot
                 float a = F(0f, 6.28f), d = Mathf.Sqrt(F(0f, 1f)) * (Ground.Edge + 6f);
                 var at = new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
                 float patch = Mathf.PerlinNoise(at.x * 0.06f + 20f, at.z * 0.06f + 50f) + Mathf.Clamp01((d - Ground.Edge + 8f) / 8f) * 0.5f;
-                if (patch < 0.6f || Vector3.Distance(at, Start) < 7f || Vector3.Distance(at, ToothSpot) < 9f) continue;
+                if (patch < 0.6f || _bare && d < 32f || Vector3.Distance(at, Start) < 7f || Vector3.Distance(at, ToothSpot) < 9f) continue;
                 Mesh m = Model("GrassTall", _rng.Next(4));
                 if (m == null) return;
                 at.y = Ground.Height(at) - 0.05f;

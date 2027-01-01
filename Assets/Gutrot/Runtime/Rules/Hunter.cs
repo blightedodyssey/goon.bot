@@ -10,8 +10,8 @@ namespace Gutrot
     {
         public enum Mood { Turning, Stalking, Crouching, Lunging, Tired, Stunned }
 
-        public const float TurnTime = 1.6f, CrouchTime = 0.62f, LungeTime = 0.55f, TiredTime = 1.5f, StunTime = 3.5f, GiveUp = 32f;
-        const float Lock = 0.28f, StalkPace = 0.85f, ChasePace = 1.2f, CreepPace = 0.9f, LungePace = 3f, Lead = 0.5f;
+        public const float TurnTime = 1.6f, CrouchTime = 0.74f, LungeTime = 0.55f, TiredTime = 1.5f, StunTime = 3.5f, GiveUp = 32f;
+        const float Lock = 0.38f, StalkPace = 0.85f, ChasePace = 1.2f, CreepPace = 0.9f, LungePace = 3f, Lead = 0.5f;
         const int Patience = 5;
 
         readonly float _side;
@@ -35,7 +35,7 @@ namespace Gutrot
         public void Stun() => Go(Mood.Stunned);
 
         /// <summary>Speed is how fast the prey can go. It aims where the prey is heading, so running straight does not help and a sidestep does. True on the frame it bites.</summary>
-        public bool Tick(float dt, float size, Vector3 prey, Vector3 velocity, float radius, float speed)
+        public bool Tick(float dt, float size, Vector3 prey, Vector3 velocity, float radius, float speed, bool mayJump = true)
         {
             Clock += dt;
             Vector3 to = prey - At;
@@ -55,7 +55,7 @@ namespace Gutrot
                     At += Vector3.ClampMagnitude(way, 1f) * (speed * (far > ring ? ChasePace : StalkPace) * dt);
                     Facing = Vector3.Slerp(Facing, toward, 1f - Mathf.Exp(-9f * dt)).normalized;
                     if (far > ring * 1.4f) Clock = Mathf.Min(Clock, _wait * 0.5f);
-                    if (Clock > _wait) Go(Mood.Crouching);
+                    if (Clock > _wait && mayJump) Go(Mood.Crouching);
                     break;
                 case Mood.Crouching:
                     // The aim locks before the jump, so a late step aside works.
