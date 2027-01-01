@@ -14,7 +14,7 @@ namespace Gutrot
         public static readonly Color Leaf = Hex(0xB7C94B), Night = Hex(0x1F3440);
         static readonly Color Haze = Hex(0xE08A8C), High = Hex(0x4C4A8C);
 
-        public static Material Solid, Gut, Grass, TwoSided, Inside, InnerWall, OuterSkin, Collar;
+        public static Material Solid, Gut, Turned, Grass, TwoSided, Inside, InnerWall, OuterSkin, Collar;
 
         static readonly int OrbId = Shader.PropertyToID("_GutOrb"), GlowId = Shader.PropertyToID("_GutGlow"),
                             PeekId = Shader.PropertyToID("_GutPeek");
@@ -42,6 +42,8 @@ namespace Gutrot
             Solid = new Material(soft);
             Gut = new Material(soft);
             Gut.SetFloat("_Flesh", 1f);
+            Turned = new Material(soft);
+            Turned.SetFloat("_Turned", 1f);
             Grass = new Material(soft);
             Grass.SetFloat("_Sway", 1f);
             Grass.SetFloat("_Cull", 0f);

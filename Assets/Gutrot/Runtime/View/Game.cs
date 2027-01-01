@@ -8,9 +8,14 @@ namespace Gutrot
     /// <summary>Builds the clearing, runs each part in order every frame, and owns time.</summary>
     public sealed class Game : MonoBehaviour
     {
-        const int DiveRooms = 6;
+        const int DiveRooms = 6, HuntRooms = 7;
         static Game _it;
         static int _nextSeed;
+        /// <summary>What goes with you through a burst.</summary>
+        sealed class Life { public float Radius; public Power? Kept; public int Won, Bursts; }
+        static Life _carry;
+        Life _life;
+        float _burst = -1f, _born;
 
         Meadow _meadow;
         Orb _orb;
@@ -50,6 +55,11 @@ namespace Gutrot
             _meadow.Build(seed);
             _orb = new GameObject("Orb").AddComponent<Orb>();
             _orb.Build(_meadow, seed);
+            _life = _carry ?? new Life { Radius = Growth.StartRadius };
+            _carry = null;
+            _won = _life.Won;
+            if (_life.Bursts > 0) _orb.Reborn(_life.Radius, _life.Kept);
+            _orb.Fragile = Arg("-fragile", 0f) > 0f;
             _eye = cam.gameObject.AddComponent<Eye>();
             _eye.Build(cam, _orb.Position);
             _hud = new GameObject("Hud").AddComponent<Hud>();
@@ -87,6 +97,8 @@ namespace Gutrot
             _held = want.Swallow;
             if (Screen.width != _width) { _width = Screen.width; Look.FitResolution(); }
 
+            if (_orb.HasBurst && _dive == null && !_paused) { Bursting(real); return; }
+
             bool finale = _finale >= 0f;
             if (finale) _finale += _paused ? 0f : real;
             else if (_orb.AteTooth) { _finale = 0f; Sfx.Sting(); }
@@ -107,7 +119,8 @@ namespace Gutrot
             {
                 _eye.Turn(want.Look);
                 _orb.Tick(dt, want, _eye.Yaw, _eye.Peek);
-                _meadow.Tick(dt, _orb.Position, _orb.Radius);
+                _meadow.Menace = _slice < 4 || _finale >= 0f || _orb.Map.Rooms.Count < HuntRooms ? 0 : 1 + (_orb.Radius > 1f ? 1 : 0) + (_orb.Radius > 1.6f ? 1 : 0);
+                _meadow.Tick(dt, _orb.Position, _orb.Velocity, _orb.Radius, _orb.TopSpeed, _orb.Radius * _orb.Powers.Jaw);
                 _eye.Tick(real, _orb, want.Peek);
                 _moved += want.Move.magnitude * real;
                 _peeked |= _eye.Peek > 0.9f;
@@ -131,6 +144,7 @@ namespace Gutrot
                 _told = 4.5f;
                 Sfx.Sting();
             }
+            else if (_dive.Run.Petals == 0) _orb.Bruise();
             _pilot?.Dived(_dive, _orb);
             Destroy(_dive.gameObject);
             _dive = null;
@@ -141,6 +155,8 @@ namespace Gutrot
             string hint = "", big = "", small = "";
             _hud.Tint(Look.Butter);
             _hud.List(Held());
+            _born += real;
+            _hud.Cover(_life.Bursts > 0 ? 1f - Mathf.Clamp01(_born / 1.5f) : 0f);
             bool bigEnough = _orb.Powers.CanSwallow(_orb.Radius, Meadow.ToothSize);
             if (_paused) { big = "resting"; small = Hands.Pad ? "START: keep eating  ·  SELECT: new world" : "Esc or click: keep eating  ·  R: new world  ·  F10: quit"; }
             else if (_dive != null) hint = _dive.Hint;
@@ -149,6 +165,7 @@ namespace Gutrot
             else if (_finale >= 6f) hint = Hands.Pad ? "SELECT: start again in a new world" : "R: start again in a new world";
             else if (_moved < 1.2f) hint = Hands.Pad ? "LEFT STICK to drift  ·  RIGHT STICK to look" : "W A S D to drift  ·  mouse to look";
             else if (_orb.Swallowed < 3) hint = Hands.Pad ? "hold RIGHT TRIGGER to turn inside out" : "hold LEFT MOUSE to turn inside out";
+            else if (_meadow.Turned == 1 && _orb.Bites < 2 && Hunted()) hint = (Hands.Pad ? "LEFT TRIGGER" : "RIGHT MOUSE") + " to spit at it  ·  then swallow it while it is limp";
             else if (_orb.Map.Rooms.Count > 4 && !_peeked) hint = Hands.Pad ? "hold LEFT BUMPER to look inside yourself" : "hold TAB to look inside yourself";
             else if (_eye.Peek > 0.5f && _slice > 1 && _orb.Map.Rooms.Count >= DiveRooms) hint = Hands.Pad ? "RIGHT TRIGGER to fall in" : "LEFT MOUSE to fall in";
             else if (_slice > 1 && _dives == 0 && _orb.Map.Rooms.Count > 11) hint = "there is a way down into yourself";
@@ -157,6 +174,36 @@ namespace Gutrot
 
             float from = Growth.StartRadius, to = Meadow.ToothSize / _orb.Powers.Jaw;
             _hud.Tick(real, hint, _dive != null ? -1f : (_orb.Radius - from) / (to - from), big, small, _paused);
+        }
+
+        /// <summary>You come apart, slowly, and watch it. Then the world is another one.</summary>
+        void Bursting(float real)
+        {
+            if (_burst < 0f)
+            {
+                _burst = 0f;
+                _life.Bursts++;
+                _life.Radius = Growth.LastStage(_orb.Radius);
+                _life.Kept = _orb.Powers.KeepOne(new System.Random(_seed * 13 + _life.Bursts));
+                _life.Won = _won;
+                Debug.Log($"PILOT: burst {_life.Bursts}, back to {_life.Radius:0.00}, kept {(_life.Kept.HasValue ? _life.Kept.Value.Tier + " " + _life.Kept.Value.Name : "nothing")}");
+            }
+            _burst += real;
+            _freeze -= real;
+            float speed = _freeze > 0f ? 0.02f : Mathf.Lerp(0.25f, 1f, _burst / 2f);
+            Time.timeScale = speed;
+            _orb.Tick(real * speed, new Intent(), _eye.Yaw, 0f);
+            _eye.Turn(new Vector2(real * 14f, 0f));
+            _eye.Tick(real, _orb, false);
+            _hud.Cover(Mathf.InverseLerp(2.4f, 3.4f, _burst));
+            string big = _burst < 3.2f ? "" : _life.Kept.HasValue ? _life.Kept.Value.Name : "Nothing stayed.";
+            string small = _burst < 3.2f ? "" : _life.Kept.HasValue ? $"{_life.Kept.Value.Tier.ToString().ToLowerInvariant()}  ·  this stays with you" : "but you are still hungry";
+            _hud.Tint(_life.Kept.HasValue ? Beads.Of(_life.Kept.Value.Tier) : Look.Bone);
+            _hud.Tick(real, "", -1f, big, small, false);
+            if (_burst < 6f) return;
+            _carry = _life;
+            _pilot?.NextLife();
+            Restart();
         }
 
         void Hail(out string big, out string small)
@@ -176,6 +223,12 @@ namespace Gutrot
             var lines = new System.Text.StringBuilder();
             foreach (Power p in _orb.Powers.Held) lines.Append($"{p.Tier.ToString().ToLowerInvariant()} {p.Name}: {p.Says}\n");
             return lines.ToString();
+        }
+
+        bool Hunted()
+        {
+            foreach (Meal m in _meadow.Meals) if (m.Hunt != null) return true;
+            return false;
         }
 
         bool NearPod()

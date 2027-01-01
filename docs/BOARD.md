@@ -1,18 +1,19 @@
 # Bottleneck board
 
-**The one thing limiting us now:** nothing can go wrong outside. The meadow has no danger,
-so a power is nice to have but never needed.
-**So the next effort goes to:** slice 4, something that hunts you, and the burst.
+**The one thing limiting us now:** the game has no reason yet. Nobody knows who you are,
+what you lost or what you are growing towards.
+**So the next effort goes to:** slice 5, the prelude and the boss who raised you.
 
 | Ready to test | Sheet | Run |
 |---|---|---|
 | Slice 1: swallow and spit | [PLAYTEST.md](PLAYTEST.md) | `tools/play.sh slice-2 -slice 1 -seed 5` |
 | Slice 2: the dive | [PLAYTEST2.md](PLAYTEST2.md) | `tools/play.sh slice-2 -seed 7` |
 | Slice 3: powers | [PLAYTEST3.md](PLAYTEST3.md) | `tools/play.sh slice-3 -seed 21` |
+| Slice 4: hunters and the burst | [PLAYTEST4.md](PLAYTEST4.md) | `tools/play.sh slice-4 -seed 42` |
 
 | Next | Waiting behind it |
 |---|---|
-| Slice 4: burst | Prelude and boss, the long dark, the ending |
+| Slice 5: prelude and boss | The long dark, the ending |
 
 **Not now:** menus, saving, settings, music, final art, Windows packaging, trailer.
 

@@ -122,6 +122,25 @@ namespace Gutrot
             return k.Bake("Rib");
         }
 
+        /// <summary>Eyes and teeth for something that has turned. Local z points at you.</summary>
+        public static Mesh Maw()
+        {
+            var k = new MeshKit();
+            for (int i = -1; i <= 1; i += 2)
+            {
+                k.Move(new Vector3(i * 0.38f, 0.5f, 0.82f), Quaternion.Euler(0f, 0f, i * 24f), new Vector3(0.2f, 0.1f, 0.12f));
+                k.Blob(Tone(new Color(1f, 0.5f, 0.2f), 1.4f), Tone(new Color(1f, 0.75f, 0.35f), 1.8f), 0f, 0f, 5, 8);
+            }
+            for (int i = 0; i < 11; i++)
+            {
+                float a = i * Mathf.PI * 2f / 11f;
+                var root = new Vector3(Mathf.Cos(a) * 0.5f, -0.1f + Mathf.Sin(a) * 0.34f, 0.82f);
+                k.Move(root, Quaternion.FromToRotation(Vector3.up, new Vector3(-Mathf.Cos(a) * 0.6f, -Mathf.Sin(a) * 0.6f, 0.55f)), new Vector3(0.1f, 0.36f, 0.1f));
+                k.Prism(4, 1f, 0f, 1f, Tone(Look.Bone, 0.1f), Tone(Look.Bone));
+            }
+            return k.Bake("Maw");
+        }
+
         /// <summary>One belly room: floor, walls with doorways, and whatever the meal turned into. Corner radius is 1.</summary>
         public static Mesh Room(Room room)
         {

@@ -107,6 +107,37 @@ namespace Gutrot
             }
         }
 
+        Vector3[] _fly;
+
+        /// <summary>The burst: every room is thrown out into the meadow.</summary>
+        public void Scatter(float radius)
+        {
+            _fly = new Vector3[_all.Count];
+            for (int i = 0; i < _all.Count; i++)
+            {
+                Transform t = _all[i].At;
+                Vector3 out_ = t.position - transform.position;
+                t.SetParent(null, true);
+                _fly[i] = (out_.normalized + Vector3.up * 0.9f + Random.insideUnitSphere * 0.5f) * (3f + radius * 3f);
+                t.localScale = Vector3.one * Mathf.Max(0.15f, _fit * radius * 1.8f);
+            }
+        }
+
+        public void Drift(float dt)
+        {
+            for (int i = 0; i < _fly.Length; i++)
+            {
+                Transform t = _all[i].At;
+                float floor = Ground.Height(t.position) + 0.05f;
+                if (t.position.y <= floor && _fly[i].y < 0f) { _fly[i] *= 0.4f; _fly[i].y *= -1f; }
+                _fly[i] += Vector3.down * (11f * dt);
+                Vector3 p = t.position + _fly[i] * dt;
+                p.y = Mathf.Max(p.y, floor);
+                t.position = p;
+                t.Rotate(new Vector3(60f + i * 7 % 90, 90f, 40f) * (dt * Mathf.Clamp01(_fly[i].magnitude * 0.3f)));
+            }
+        }
+
         void OnDestroy()
         {
             foreach (Piece p in _all) if (p.Mesh != null) Destroy(p.Mesh.sharedMesh);

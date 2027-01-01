@@ -39,8 +39,89 @@ namespace Gutrot
         Vector3 _lastVelocity;
         Meal _rammed;
 
+        public float TopSpeed => 5.6f * Mathf.Sqrt(Radius / Growth.StartRadius) * Powers.Speed;
+        public bool HasBurst { get; private set; }
+        public int Bites { get; private set; }
+        /// <summary>For tests: the next bite is the last.</summary>
+        public bool Fragile;
+        float _safe;
+
+        /// <summary>A hunter bites back, so it only goes down while it is limp or worn out. Then it folds up small.</summary>
+        bool FitsIn(Meal m) => m.Hunt == null ? Powers.CanSwallow(Radius, m.Size) : m.Limp && Powers.CanSwallow(Radius, m.Size * 0.62f);
+
+        /// <summary>A hunter got you. It costs two petals and your last meal. With no petals left, you burst.</summary>
+        void Bitten(Meal by)
+        {
+            if (_safe > 0f || HasBurst || AteTooth) return;
+            Bites++;
+            _safe = 1.5f;
+            Vector3 away = Position - by.Position;
+            away.y = 0f;
+            away = away.sqrMagnitude > 1e-4f ? away.normalized : -Face;
+            if (PetalCount == 0 || Fragile) { Burst(); return; }
+            _skin.Shed();
+            _skin.Shed();
+            if (_falling.Count == 0 && Map.Meals > 1)
+            {
+                Morsel lost = TakeBack();
+                Meal m = _meadow.Spawn(lost, Position);
+                m.Position = Position;
+                m.Velocity = new Vector3(-away.z, 0f, away.x) * 4f + Vector3.up * 6f;
+                m.Loose = true;
+                m.SpatFor = 0.5f;
+            }
+            Velocity = away * (TopSpeed * 1.9f);
+            _jelly = 0.18f;
+            _stretchSpeed -= 11f;
+            Sfx.Chomp(2f);
+            Sfx.Tonk(Radius);
+            Game.Freeze(0.1f);
+            Game.Shake(0.7f);
+            Fx.Puff(Position, Look.Skin, 24, Radius * 0.14f, 6f);
+        }
+
+        void Burst()
+        {
+            HasBurst = true;
+            Velocity = Vector3.zero;
+            _belly.Scatter(Radius);
+            _skin.gameObject.SetActive(false);
+            _shadow.gameObject.SetActive(false);
+            _beads?.Clear();
+            Sfx.Pop(3f);
+            Sfx.Gulp(3f, 1f);
+            Game.Freeze(0.16f);
+            Game.Shake(1f);
+            Fx.Puff(Position, Look.Skin, 70, Radius * 0.22f, 9f);
+            Fx.Puff(Position, Look.Honey, 40, Radius * 0.1f, 12f);
+        }
+
+        /// <summary>The belly threw you out.</summary>
+        public void Bruise() { for (int i = 0; i < 3; i++) _skin.Shed(); _jelly = 0.15f; }
+
+        /// <summary>A new life after a burst: as big as your last stage, holding what stayed with you.</summary>
+        public void Reborn(float radius, Power? kept)
+        {
+            _bulk = radius * radius * radius;
+            Radius = radius;
+            Position = Meadow.Start + Vector3.up * (Ground.Height(Meadow.Start) + Radius * 1.3f);
+            _hover = Position.y;
+            if (kept.HasValue) Powers.Add(kept.Value);
+            _meadow.Calm = Powers.Calm;
+        }
+
+        Morsel TakeBack()
+        {
+            Map.TryTakeLast(out Morsel food, out Room room, out bool gone, out Room neighbour);
+            if (gone) _belly.Remove(room); else _belly.Show(room, 0f);
+            _belly.Redraw(neighbour);
+            _bulk = Mathf.Max(Growth.StartBulk, _bulk - Growth.BulkFrom(food.Size));
+            return food;
+        }
+
         public void Build(Meadow meadow, int seed)
         {
+            meadow.Bite = Bitten;
             _meadow = meadow;
             Map = new BellyMap(seed);
             _body = new GameObject("Body").transform;
@@ -92,6 +173,8 @@ namespace Gutrot
 
         public void Tick(float dt, Intent want, float cameraYaw, float peek)
         {
+            _safe -= dt;
+            if (HasBurst) { _belly.Drift(dt); return; }
             float pace = Mathf.Sqrt(Radius / Growth.StartRadius);
             Meal target = Aim();
             Move(dt, want, cameraYaw, pace, target);
@@ -134,7 +217,7 @@ namespace Gutrot
                 gap.y = 0f;
                 float need = Radius * 0.95f + m.Size * 0.78f, d = gap.magnitude;
                 if (d >= need || d < 1e-4f) continue;
-                bool solid = m.IsPod || !Powers.CanSwallow(Radius, m.Size);
+                bool solid = m.IsPod || !FitsIn(m);
                 if (solid)
                 {
                     Vector3 n = gap / d;
@@ -180,7 +263,7 @@ namespace Gutrot
                 if (m.SpatFor > 0f || d > Reach) continue;
                 float off = Vector3.Angle(new Vector3(Face.x, 0f, Face.z), new Vector3(to.x, 0f, to.z));
                 if (off > 100f && d > Radius * 2f) continue;
-                float score = d * (1f + off / 50f) + (m.IsPod || !Powers.CanSwallow(Radius, m.Size) ? Reach * 2f : 0f);
+                float score = d * (1f + off / 50f) + (m.IsPod || !FitsIn(m) ? Reach * 2f : 0f);
                 if (score < bestScore) { bestScore = score; best = m; }
             }
             return best;
@@ -200,7 +283,7 @@ namespace Gutrot
                 float ahead = Vector3.Dot(-to / Mathf.Max(d, 1e-3f), Face);
                 if (d > Reach + m.Size || ahead < 0.35f && d > Radius * 1.7f) continue;
 
-                if (m.IsPod || !Powers.CanSwallow(Radius, m.Size))
+                if (m.IsPod || !FitsIn(m))
                 {
                     if (d > Radius * 2.6f + m.Size) continue;
                     m.Strain = 1f;
@@ -235,9 +318,9 @@ namespace Gutrot
                 _meadow.Meals.Remove(m);
                 m.At.SetParent(transform, true);
                 var r = m.At.GetComponent<MeshRenderer>();
-                r.sharedMaterial = Look.Inside;
+                r.sharedMaterial = m.Hunt != null ? Look.Turned : Look.Inside;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                _bulk += Growth.BulkFrom(m.Size) * Powers.Hunger;
+                _bulk += Growth.BulkFrom(m.Size) * Powers.Hunger * (m.Hunt != null ? 2f : 1f);
                 _skin.Regrow(Look.Of(m.Food.Kind));
                 Swallowed++;
                 if (m.Food.Kind == FoodKind.OldTooth) AteTooth = true;
@@ -264,11 +347,8 @@ namespace Gutrot
         {
             if (Map.Meals == 0 || PetalCount == 0) { _spitWait = 0.3f; _jelly = 0.05f; Sfx.Chomp(Radius); return; }
             if (AteTooth) return;
-            Map.TryTakeLast(out Morsel food, out Room room, out bool gone, out Room neighbour);
-            if (gone) _belly.Remove(room); else _belly.Show(room, 0f);
-            _belly.Redraw(neighbour);
+            Morsel food = TakeBack();
             _skin.Shed();
-            _bulk = Mathf.Max(Growth.StartBulk, _bulk - Growth.BulkFrom(food.Size));
 
             Vector3 aim = Quaternion.Euler(0f, cameraYaw, 0f) * Vector3.forward;
             Meal pod = NearestPod(aim);
@@ -300,7 +380,7 @@ namespace Gutrot
             float bestD = Radius * 9f + 6f;
             foreach (Meal m in _meadow.Meals)
             {
-                if (!m.IsPod) continue;
+                if (!m.IsPod && (m.Hunt == null || m.Stunned > 0f)) continue;
                 Vector3 to = m.Position - Position;
                 if (to.magnitude < bestD && Vector3.Angle(aim, to) < 24f) { best = m; bestD = to.magnitude; }
             }
@@ -346,12 +426,22 @@ namespace Gutrot
                     if (hit == shot || hit.SpatFor > 0f) continue;
                     float need = hit.Size * 1.05f + shot.Size;
                     if ((hit.Position - shot.Position).sqrMagnitude > need * need) continue;
-                    if (hit.IsPod)
+                    if (hit.Hunt != null)
+                    {
+                        hit.Hunt.Stun();
+                        hit.Stunned = Hunter.StunTime;
+                        hit.Strain = 1f;
+                        Sfx.Pop(hit.Size);
+                        Game.Freeze(0.06f);
+                        Game.Shake(0.35f);
+                        Fx.Puff(hit.Position, Look.Honey, 16, hit.Size * 0.12f, 6f);
+                    }
+                    else if (hit.IsPod)
                     {
                         OpenPod(hit);
                     }
                     else if (hit.Food.Kind == FoodKind.Glowgrub) { hit.Stunned = 3f; hit.Strain = 1f; Sfx.Bump(hit.Size, 5f); }
-                    else if (Powers.Crack < 1f && !Powers.CanSwallow(Radius, hit.Size) && hit.Food.Kind != FoodKind.OldTooth) Crack(hit);
+                    else if (Powers.Crack < 1f && !FitsIn(hit) && hit.Food.Kind != FoodKind.OldTooth) Crack(hit);
                     else if (hit.Size > shot.Size) { hit.Strain = 1f; Sfx.Tonk(hit.Size); }
                     else continue;
                     shot.Velocity = Vector3.Reflect(shot.Velocity, (shot.Position - hit.Position).normalized) * 0.35f + Vector3.up * 2f;

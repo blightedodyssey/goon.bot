@@ -19,14 +19,19 @@ namespace Gutrot
         float _peekSince, _clock, _nextShot = 1f, _stuck, _spitAt = 9f, _worst;
         int _shot, _frames, _slow;
         static int _life;
+        static float _spent;
+
+        /// <summary>The world is about to start again.</summary>
+        public void NextLife() { _life++; _spent += _clock; }
         bool _saved;
+        int _turned;
         float _atTooth;
         Vector3 _was;
 
         public Pilot(Camera cam, Hud hud, string folder, float length, float every, int dives)
         {
             _wantDives = dives;
-            _cam = cam; _folder = folder; _length = _life > 0 ? 8f : length; _every = every;
+            _cam = cam; _folder = folder; _length = Mathf.Max(8f, length - _spent); _every = every;
             if (string.IsNullOrEmpty(folder)) return;
             Directory.CreateDirectory(folder);
             _canvas = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
@@ -37,11 +42,12 @@ namespace Gutrot
         public Intent Think(Orb orb, Meadow meadow, Eye eye, float dt)
         {
             var i = new Intent();
+            _turned = meadow.Turned;
             if (orb.AteTooth)
             {
                 if (_atTooth == 0f) { _atTooth = _clock; Report(orb); }
                 i.Restart = _clock > _atTooth + 9f;
-                if (i.Restart) _life++;
+                if (i.Restart) NextLife();
                 return i;
             }
             if (_dives < _wantDives && orb.Map.Rooms.Count >= 10 + 12 * _dives)
@@ -64,6 +70,16 @@ namespace Gutrot
                 if (big && m.Food.Kind == FoodKind.OldTooth) d = 0f;
                 if (d < best) { best = d; goal = m; }
             }
+            foreach (Meal m in meadow.Meals)
+            {
+                if (m.Hunt == null || orb.Fragile) continue;
+                float d = Vector3.Distance(m.Position, orb.Position);
+                if (d > orb.Radius * 8f + 3f) continue;
+                goal = m;
+                spitting = !m.Limp && orb.PetalCount > 1;
+                if (_clock > _spitAt && spitting) _spitAt = _clock;
+                break;
+            }
             if (goal == null) { _spitAt = _clock + 10f; return i; }
 
             Vector3 to = goal.Position - orb.Position;
@@ -72,7 +88,7 @@ namespace Gutrot
             i.Move = new Vector2(0f, 1f);
             if (spitting)
             {
-                if (to.magnitude < orb.Radius * 6f + 3f && Mathf.Abs(turn) < 8f) { i.Spit = true; _spitAt = _clock + 11f; }
+                if (to.magnitude < orb.Radius * 6f + 3f && Mathf.Abs(turn) < 8f) { i.Spit = _clock >= _spitAt; if (i.Spit) _spitAt = _clock + (goal.Hunt != null ? 1f : 11f); }
             }
             else i.Swallow = to.magnitude < orb.Reach * 0.9f;
 
@@ -105,12 +121,13 @@ namespace Gutrot
             }
             if (_clock < _length) return false;
             Report(orb);
+            Debug.Log("PILOT: done");
             return true;
         }
 
         void Report(Orb orb) =>
             Debug.Log($"PILOT: life {_life}, {_clock:0} s, {SystemInfo.graphicsDeviceName}, {_frames / (_clock - 3f):0} fps, worst {_worst * 1000f:0} ms, slow frames {_slow}/{_frames}, " +
-                      $"radius {orb.Radius:0.00}, swallowed {orb.Swallowed}, spat {orb.Spat}, pods {orb.PodsOpened}, rooms {orb.Map.Rooms.Count}, tooth {orb.AteTooth}");
+                      $"radius {orb.Radius:0.00}, swallowed {orb.Swallowed}, spat {orb.Spat}, pods {orb.PodsOpened}, rooms {orb.Map.Rooms.Count}, tooth {orb.AteTooth}, bites {orb.Bites}, turned {_turned}");
 
         void Save(Orb orb)
         {

@@ -7,6 +7,7 @@ Shader "Gutrot/Soft"
         _Sway ("Grass sway", Float) = 0
         _Inside ("Inside the orb", Float) = 0
         _Flesh ("Wet living wall", Float) = 0
+        _Turned ("Turned into a hunter", Float) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
     SubShader
@@ -15,13 +16,19 @@ Shader "Gutrot/Soft"
         HLSLINCLUDE
         #include "Common.hlsl"
         CBUFFER_START(UnityPerMaterial)
-            float _Receive, _Sway, _Inside, _Cull, _Flesh;
+            float _Receive, _Sway, _Inside, _Cull, _Flesh, _Turned;
         CBUFFER_END
 
         struct A { float3 p : POSITION; float3 n : NORMAL; float4 c : COLOR; float2 uv : TEXCOORD0; };
 
         float3 World(A v)
         {
+            if (_Turned > 0)
+            {
+                // Barbs that push out of the skin and sink back.
+                float barb = pow(GutNoise(v.p * 7), 3);
+                v.p += v.n * barb * (0.5 + 0.2 * sin(_Time.y * 5 + v.p.y * 4));
+            }
             float3 w = TransformObjectToWorld(v.p);
             if (_Sway > 0)
             {
@@ -68,7 +75,7 @@ Shader "Gutrot/Soft"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
 
-            struct V { float4 p : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float4 c : COLOR; };
+            struct V { float4 p : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float3 o : TEXCOORD2; float4 c : COLOR; };
 
             V vert(A v)
             {
@@ -77,6 +84,7 @@ Shader "Gutrot/Soft"
                 o.p = TransformWorldToHClip(o.w);
                 o.n = TransformObjectToWorldNormal(v.n);
                 o.c = v.c;
+                o.o = v.p;
                 return o;
             }
 
@@ -86,6 +94,12 @@ Shader "Gutrot/Soft"
                 float3 n = normalize(i.n) * (front || _Sway > 0 ? 1 : -1);
                 float3 view = normalize(_WorldSpaceCameraPos - i.w);
                 float wet = 0;
+                if (_Turned > 0)
+                {
+                    float crack = pow(1 - abs(GutNoise(i.o * 3.5) * 2 - 1), 9);
+                    i.c.rgb = lerp(i.c.rgb * 0.12, float3(0.05, 0.012, 0.05), 0.5) + crack * float3(1, 0.13, 0.05) * 0.5;
+                    i.c.a = crack * (0.9 + 0.5 * sin(_Time.y * 6));
+                }
                 if (_Flesh > 0)
                 {
                     float big = GutNoise(i.w * 0.55), fine = GutNoise(i.w * 2.3 + big * 2);

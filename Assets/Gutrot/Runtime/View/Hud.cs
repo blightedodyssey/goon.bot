@@ -8,6 +8,7 @@ namespace Gutrot
     {
         public PanelSettings Panel { get; private set; }
         Label _hint, _big, _small, _corner, _list;
+        VisualElement _cover;
         VisualElement _bar, _fill, _shade;
         string _hintText = "";
         float _fade;
@@ -23,6 +24,9 @@ namespace Gutrot
 
             _shade = Box(root, 0, 0, 0, 0, new Color(0.1f, 0.14f, 0.18f, 0.55f));
             _shade.style.opacity = 0;
+
+            _cover = Box(root, 0, 0, 0, 0, new Color(0.13f, 0.03f, 0.08f, 1f));
+            _cover.style.opacity = 0;
 
             _hint = Text(root, 26, Look.Butter);
             Place(_hint, 0, 0, StyleKeyword.Auto, 54);
@@ -91,6 +95,8 @@ namespace Gutrot
             e.style.left = l; e.style.right = r; e.style.top = t; e.style.bottom = b;
         }
 
+        /// <summary>0 shows the world, 1 hides it. Words stay on top.</summary>
+        public void Cover(float much) => _cover.style.opacity = much;
         public void Tint(Color c) => _big.style.color = c;
         public void List(string lines) { if (_list.text != lines) _list.text = lines; }
 

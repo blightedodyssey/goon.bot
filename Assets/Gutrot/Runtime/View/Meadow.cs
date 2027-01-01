@@ -12,6 +12,10 @@ namespace Gutrot
         public float Spin, Strain, SpatFor, NextHop, Stunned, Appear = 1f;
         public bool IsPod, Loose, Inhaled;
         public int Seed;
+        /// <summary>Set once it has turned and hunts you.</summary>
+        public Hunter Hunt;
+        /// <summary>Spat at, or tired from a missed jump.</summary>
+        public bool Limp => Hunt != null && (Stunned > 0f || Hunt.State == Hunter.Mood.Tired);
         public float Size => Food.Size;
         public float RestHeight => Food.Size * (IsPod ? 0.95f : 0.8f);
     }
@@ -22,6 +26,14 @@ namespace Gutrot
         public const float ToothSize = 2f, Gravity = 17f;
         public static readonly Vector3 Start = new Vector3(0f, 0f, -40f);
         static readonly Vector3 ToothSpot = new Vector3(0f, 0f, 14f);
+
+        /// <summary>How many hunters there may be at once.</summary>
+        public int Menace;
+        public int Turned { get; private set; }
+        public System.Action<Meal> Bite;
+        float _nextTurn = 4f;
+        Vector3 _prey;
+        Mesh _maw;
 
         /// <summary>Nothing runs from you.</summary>
         public bool Calm;
@@ -177,14 +189,76 @@ namespace Gutrot
             }
         }
 
-        public void Tick(float dt, Vector3 orb, float orbRadius)
+        /// <summary>Picks something near that is a little too big for you, and wakes it up.</summary>
+        void Haunt(float dt, Vector3 orb, float fits)
         {
+            int awake = 0;
+            foreach (Meal m in Meals) if (m.Hunt != null) awake++;
+            if (Menace == 0) { _nextTurn = 2.5f; return; }
+            if (awake >= Menace) { _nextTurn = Mathf.Max(_nextTurn, 8f); return; }
+            _nextTurn -= dt;
+            if (_nextTurn > 0f) return;
+            _nextTurn = F(10f, 18f);
+            Meal pick = null;
+            float best = float.MaxValue;
+            foreach (Meal m in Meals)
+            {
+                float d = (m.Position - orb).magnitude;
+                if (m.IsPod || m.Hunt != null || m.Loose || m.Food.Kind == FoodKind.OldTooth || d < 7f + fits * 2f || d > 34f) continue;
+                float score = Mathf.Abs(m.Size / fits - 1.25f) * 30f + d;
+                if (score < best) { best = score; pick = m; }
+            }
+            if (pick == null) return;
+            if (pick.Size < fits * 1.05f || pick.Size > fits * 1.45f) pick.Food = new Morsel(pick.Food.Kind, Mathf.Clamp(pick.Size, fits * 1.05f, fits * 1.45f));
+            pick.Hunt = new Hunter(new Vector3(pick.Position.x, 0f, pick.Position.z), pick.Seed & 0xffff);
+            pick.At.GetComponent<MeshRenderer>().sharedMaterial = Look.Turned;
+            _maw ??= Shapes.Maw();
+            DiveParts.Make("Maw", pick.At, _maw, Look.Inside, false);
+            Turned++;
+            Sfx.Bump(3f, 12f);
+            Sfx.Open(2.5f);
+            Fx.Puff(pick.Position, Look.Night, 14, pick.Size * 0.14f, 4f);
+        }
+
+        /// <summary>It lost you, so it goes back to being food.</summary>
+        static void Calmed(Meal m)
+        {
+            m.Hunt = null;
+            m.At.GetComponent<MeshRenderer>().sharedMaterial = Look.Solid;
+            Transform maw = m.At.Find("Maw");
+            if (maw != null) Destroy(maw.gameObject);
+        }
+
+        void Prowl(Meal m, float dt, Vector3 orb, float orbRadius, float orbSpeed)
+        {
+            Hunter h = m.Hunt;
+            Hunter.Mood was = h.State;
+            h.At = new Vector3(m.Position.x, 0f, m.Position.z);
+            bool bit = h.Tick(dt, m.Size, orb, _prey, orbRadius, orbSpeed);
+            Vector3 p = Ground.Contain(h.At, m.Size + 1f);
+            float crouch = h.Warn, hop = h.State == Hunter.Mood.Stalking ? Mathf.Abs(Mathf.Sin(h.Clock * 7f)) * 0.22f : h.State == Hunter.Mood.Lunging ? 0.35f : 0f;
+            p.y = Ground.Height(p) + m.RestHeight * (1f - crouch * 0.3f) + hop * m.Size;
+            m.Position = p;
+            m.Strain = Mathf.Max(m.Strain, crouch * 1.4f);
+            m.At.rotation = Quaternion.LookRotation(h.Facing) * Quaternion.Euler(crouch * -14f + (h.State == Hunter.Mood.Lunging ? 22f : 0f), 0f,
+                h.State == Hunter.Mood.Stunned ? 70f : h.State == Hunter.Mood.Tired ? Mathf.Sin(h.Clock * 9f) * 9f : 0f);
+            if (was != h.State && h.State == Hunter.Mood.Crouching) Sfx.Tonk(2.6f);
+            if (was != h.State && h.State == Hunter.Mood.Lunging) Sfx.Open(1.6f);
+            if (bit) Bite?.Invoke(m);
+            if (h.LostInterest) Calmed(m);
+        }
+
+        public void Tick(float dt, Vector3 orb, Vector3 orbVelocity, float orbRadius, float orbSpeed, float fits)
+        {
+            _prey = orbVelocity;
+            Haunt(dt, orb, fits);
             for (int i = Meals.Count - 1; i >= 0; i--)
             {
                 Meal m = Meals[i];
                 m.SpatFor -= dt;
                 m.Stunned -= dt;
-                if (m.Food.Kind == FoodKind.Glowgrub && !m.IsPod) Hop(m, dt, orb, orbRadius);
+                if (m.Hunt != null) { if (!m.Loose && !m.Inhaled) Prowl(m, dt, orb, orbRadius, orbSpeed); }
+                else if (m.Food.Kind == FoodKind.Glowgrub && !m.IsPod) Hop(m, dt, orb, orbRadius);
                 if (m.Appear < 1f) m.Appear = Mathf.Min(1f, m.Appear + dt * 5f);
 
                 if (m.Loose && !m.Inhaled)
