@@ -9,4 +9,8 @@ if [ "$build" = dungeon ]; then build=$(ls -td Builds/dungeon-* | head -1); buil
 case $build in dungeon-*) set -- -dungeon 1 "$@" ;; esac
 echo "Playing $build"
 run=(); command -v prime-run >/dev/null && run=(prime-run)
-exec "${run[@]}" "Builds/$build/gutrot.x86_64" "$@"
+# While someone plays, the helpers' heavy work holds its breath, or the game stutters.
+quiet() { pkill "-$1" -f 'projectPath .*gutrot-(linux|test|setup)' || true; pkill "-$1" -f 'blender .*rooms/block.py' || true; }
+trap 'quiet CONT' EXIT
+quiet STOP
+"${run[@]}" "Builds/$build/gutrot.x86_64" "$@"
