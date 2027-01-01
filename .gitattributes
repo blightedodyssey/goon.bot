@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.cs diff=csharp
+*.unity -text merge=unityyamlmerge
+*.asset -text merge=unityyamlmerge
+*.png binary
+*.wav binary
+*.ogg binary
