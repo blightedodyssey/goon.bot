@@ -24,5 +24,7 @@ Kept up to date with every commit, because the jam requires disclosure.
 |---|---|---|
 | `Assets/Gutrot/Resources/Models` | Made by the scripts in `tools/blender` | Original work |
 | `Assets/Gutrot/Resources/Paint` | Painted with Grok image tools from our own prompts and concept pictures, cut out by `tools/cutout.py`. Some flayed versions are composed from our own paintings by `tools/flay.py` | Made for this game. Check xAI's output terms before release |
+| `Assets/Gutrot/Resources/Rooms` | Blocked out in Blender by `tools/rooms/block.py` from our own room plans, painted over with Grok image tools, lined up and sewn by `tools/rooms/fit.py` | Made for this game |
+| Dungeon code (`Runtime/Dungeon`, `Runtime/View/Dungeon`) | Written with Claude, Grok and DeepSeek V4.1 Flash from our briefs, checked by build, tests and bot runs | Original work |
 | Rooms, orb, ground, grass and all sounds | Generated at runtime by code in this repository | Original work |
 | `Assets/Settings`, `ProjectSettings` | Unity 6000.7 URP blank template | Unity Companion License |

@@ -27,3 +27,6 @@ generator for the whole belly. Then depth for swallow and spit, then a living me
 
 **Rule:** building goes on while tests wait. Every slice keeps a build that runs, its own
 sheet and a seed. A "no" on any sheet goes to the front of the line.
+
+**Decided after the first live test:** the belly is seen from a tilted camera above, densely built from oversized
+things you swallowed, with our own layouts. You are not the orb in there. Who goes in is the owner's choice (pending).
