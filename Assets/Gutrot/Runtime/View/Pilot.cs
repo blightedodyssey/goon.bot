@@ -46,7 +46,8 @@ namespace Gutrot
             if (orb.AteTooth)
             {
                 if (_atTooth == 0f) { _atTooth = _clock; Report(orb); }
-                i.Restart = _clock > _atTooth + 9f;
+                i.Restart = _clock > _atTooth + 16f;
+                _dives = 0;
                 if (i.Restart) NextLife();
                 return i;
             }
@@ -58,7 +59,7 @@ namespace Gutrot
                 i.Swallow = eye.Peek > 0.95f && _peekSince % 0.5f < 0.1f;
                 return i;
             }
-            bool big = orb.Powers.CanSwallow(orb.Radius, Meadow.ToothSize);
+            bool big = meadow.Goal != null && orb.Powers.CanSwallow(orb.Radius, meadow.Goal.Size);
             Meal goal = null;
             float best = float.MaxValue;
             bool spitting = _clock > _spitAt && orb.Map.Meals > 2 && orb.PetalCount > 0;
@@ -67,7 +68,7 @@ namespace Gutrot
                 bool wanted = spitting ? m.IsPod : !m.IsPod && orb.Powers.CanSwallow(orb.Radius, m.Size);
                 if (!wanted) continue;
                 float d = Vector3.Distance(m.Position, orb.Position) / (spitting ? 1f : 0.4f + m.Size / orb.Radius);
-                if (big && m.Food.Kind == FoodKind.OldTooth) d = 0f;
+                if (big && m.IsGoal) d = 0f;
                 if (d < best) { best = d; goal = m; }
             }
             foreach (Meal m in meadow.Meals)
@@ -96,6 +97,7 @@ namespace Gutrot
             _was = orb.Position;
             if (_stuck > 1f) i.Move = new Vector2(Mathf.Sin(_clock) > 0f ? 1f : -1f, 0.2f);
             i.Peek = _clock % 20f > 17f;
+            if (i.Peek && _dives >= _wantDives) i.Swallow = false;
             return i;
         }
 

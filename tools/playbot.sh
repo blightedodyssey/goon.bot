@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Bot plays the Linux build and takes pictures, on the agent's own hidden desktop so nothing pops up.
-# Usage: tools/playbot.sh [seconds] [seed] [rot] [dives] [more game arguments]. Runs on both graphics chips at once.
+# Usage: tools/playbot.sh [seconds] [seed] [rot, or - for the evening's own] [dives] [more game arguments]. Runs on both graphics chips at once.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-secs=${1:-45} seed=${2:-3} rot=${3:-0} dives=${4:-0} more=(${@:5})
+secs=${1:-45} seed=${2:-3} rot=${3:--} dives=${4:-0} more=(${@:5})
+[ "$rot" = - ] || more+=(-rot "$rot")
 game=$PWD/Builds/linux/gutrot.x86_64
 out=$PWD/Shots/bot-$seed
 rm -rf "$out"; mkdir -p "$out"
 start() { # chip-prefix log extra...
   local pre=$1 log=$2; shift 2
   local cmd=($pre timeout $((secs + 100)) "$game" -screen-fullscreen 0 -screen-width 1600 -screen-height 900
-    -pilot "$secs" -rot "$rot" -dives "$dives" -logFile "$log" "${more[@]}" "$@")
+    -pilot "$secs" -dives "$dives" -logFile "$log" "${more[@]}" "$@")
   omarchy agent computer launch "${cmd[@]}" > "$log.launch" 2>&1 &
 }
 start "prime-run" "$out/mx150.log" -seed "$seed" -shots "$out" -every 2

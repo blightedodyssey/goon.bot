@@ -7,13 +7,28 @@ namespace Gutrot
     {
         public const float Edge = 56f;
 
-        public static float Height(float x, float z)
+        /// <summary>Each evening has its own hills: where they start and how steep they are.</summary>
+        public static Vector2 Shift;
+        public static float Steep = 1f;
+        /// <summary>How high the water stands right now. Far below the ground when there is none.</summary>
+        public static float Water = -99f;
+
+        /// <summary>What things rest on: the ground, or the water above it.</summary>
+        public static float Surface(Vector3 p) => Mathf.Max(Height(p.x, p.z), Water);
+
+        public static float Height(float x, float z) => Hills(x + Shift.x, z + Shift.y) * Steep + Bowl(x, z);
+
+        static float Hills(float x, float z)
         {
-            float h = Mathf.Sin(x * 0.11f + 0.7f) * Mathf.Cos(z * 0.09f) * 1.1f
+            return Mathf.Sin(x * 0.11f + 0.7f) * Mathf.Cos(z * 0.09f) * 1.1f
                     + Mathf.Sin((x + z) * 0.23f) * 0.28f
                     + Mathf.Sin(x * 0.41f - z * 0.37f) * 0.1f;
+        }
+
+        static float Bowl(float x, float z)
+        {
             float over = Mathf.Min(26f, Mathf.Sqrt(x * x + z * z) - (Edge - 8f));
-            return over > 0f ? h + over * over * 0.011f : h;
+            return over > 0f ? over * over * 0.011f : 0f;
         }
 
         public static float Height(Vector3 p) => Height(p.x, p.z);

@@ -13,7 +13,7 @@ namespace Gutrot
         string _hintText = "";
         float _fade;
 
-        public void Build(int seed)
+        public void Build(int seed, string goalName)
         {
             Panel = Instantiate(Resources.Load<PanelSettings>("Panel"));
             var doc = gameObject.AddComponent<UIDocument>();
@@ -21,6 +21,7 @@ namespace Gutrot
             VisualElement root = doc.rootVisualElement;
             root.style.flexGrow = 1;
             root.pickingMode = PickingMode.Ignore;
+            if (Letters() != null) root.style.unityFontDefinition = FontDefinition.FromSDFFont(Letters());
 
             _shade = Box(root, 0, 0, 0, 0, new Color(0.1f, 0.14f, 0.18f, 0.55f));
             _shade.style.opacity = 0;
@@ -58,8 +59,24 @@ namespace Gutrot
             Round(_fill, 5);
             _bar.Add(_fill);
             Label goal = Text(_bar, 16, Look.Bone);
-            goal.text = "big enough for the Old Tooth";
+            goal.text = "big enough for " + goalName;
             Place(goal, 0, 0, 14, StyleKeyword.Auto);
+        }
+
+        static UnityEngine.TextCore.Text.FontAsset _letters;
+
+        /// <summary>Every letter the game uses, drawn once at the start. Letters added one by one sometimes went missing.</summary>
+        static UnityEngine.TextCore.Text.FontAsset Letters()
+        {
+            if (_letters != null) return _letters;
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _letters = UnityEngine.TextCore.Text.FontAsset.CreateFontAsset(font, 64, 6, UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 1024, 1024);
+            if (_letters == null) { Debug.LogWarning("PILOT: no font atlas"); return null; }
+            var all = new System.Text.StringBuilder("·");
+            for (char c = ' '; c <= '~'; c++) all.Append(c);
+            if (!_letters.TryAddCharacters(all.ToString(), out string missing)) Debug.LogWarning("PILOT: letters missing: " + missing);
+            _letters.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return _letters;
         }
 
         static void Round(VisualElement e, float r)

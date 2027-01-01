@@ -8,15 +8,17 @@ namespace Gutrot
     /// <summary>Builds the clearing, runs each part in order every frame, and owns time.</summary>
     public sealed class Game : MonoBehaviour
     {
-        const int DiveRooms = 6, HuntRooms = 7;
+        const int DiveRooms = 6, DiveMeals = 8, HuntRooms = 7;
         static Game _it;
         static int _nextSeed;
         /// <summary>What goes with you through a burst.</summary>
-        sealed class Life { public float Radius; public Power? Kept; public int Won, Bursts; }
+        sealed class Life { public float Radius; public Power[] Kept = new Power[0]; public int Won, Bursts, Evening; }
         static Life _carry;
         Life _life;
         float _burst = -1f, _born;
         Prelude _prelude;
+        Sky _sky;
+        Evening _evening;
         static bool _storyTold, _fadeIn;
 
         Meadow _meadow;
@@ -26,7 +28,7 @@ namespace Gutrot
         Pilot _pilot;
         Dive _dive;
         Camera _cam;
-        int _dives, _won;
+        int _dives, _won, _fedAt;
         float _told;
         Power _gained;
         float _freeze, _finale = -1f, _moved;
@@ -49,27 +51,38 @@ namespace Gutrot
             var cam = new GameObject("Camera") { tag = "MainCamera" }.AddComponent<Camera>();
             cam.gameObject.AddComponent<AudioListener>();
             _cam = cam;
+            bool fresh = _carry == null;
+            _life = _carry ?? new Life { Radius = Growth.StartRadius, Evening = Mathf.Clamp((int)Arg("-evening", 1f) - 1, 0, Evening.All.Length - 1) };
+            _carry = null;
+            _evening = Evening.All[_life.Evening];
+            Ground.Shift = _evening.Shift;
+            Ground.Steep = _evening.Steep;
+            Ground.Water = -99f;
+            Look.Haze = _evening.Haze;
+            Look.High = _evening.High;
             Look.Build(cam, transform);
-            Look.SetRot(Arg("-rot", 0f));
+            Look.SetRot(Arg("-rot", _evening.Rot));
             Fx.Build(transform);
             Sfx.Build(transform);
             _meadow = new GameObject("Meadow").AddComponent<Meadow>();
             float pilot = Arg("-pilot", 0f);
-            bool prelude = _slice > 4 && !_storyTold && Arg("-prelude", pilot > 0f ? 0f : 1f) > 0f;
-            _meadow.Build(seed, prelude);
+            bool prelude = _slice > 4 && !_storyTold && _life.Evening == 0 && Arg("-prelude", pilot > 0f ? 0f : 1f) > 0f;
+            _meadow.Build(seed, _evening, prelude);
             _orb = new GameObject("Orb").AddComponent<Orb>();
             _orb.Build(_meadow, seed);
-            _life = _carry ?? new Life { Radius = Growth.StartRadius };
-            _carry = null;
             _won = _life.Won;
-            if (_life.Bursts > 0) _orb.Reborn(_life.Radius, _life.Kept);
+            // Jumping straight to a later evening gives you what you would roughly have by then.
+            if (fresh && _life.Evening > 0)
+                for (int i = 0; i < _life.Evening + 1; i++) _orb.Powers.Add(new Power((FoodKind)((seed + i * 2) % 6), i < 2 ? Tier.Ripe : Tier.Rotten));
+            if (!fresh || _life.Evening > 0) _orb.Grow(_life.Radius, _life.Evening > 0 ? 3 : 0, _life.Kept);
+            if (!prelude) { _sky = new GameObject("Sky").AddComponent<Sky>(); _sky.Build(_evening, _orb, _meadow, seed); }
             _orb.Fragile = Arg("-fragile", 0f) > 0f;
             if (prelude) { _prelude = new GameObject("Prelude").AddComponent<Prelude>(); _prelude.Build(_orb, _meadow, seed, Arg("-years", 0f) > 0f); }
             _eye = cam.gameObject.AddComponent<Eye>();
             _eye.Build(cam, _orb.Position);
             if (prelude) _eye.Back = 3.4f;
             _hud = new GameObject("Hud").AddComponent<Hud>();
-            _hud.Build(seed);
+            _hud.Build(seed, _evening.Goal);
 
             if (pilot > 0f)
             {
@@ -108,7 +121,8 @@ namespace Gutrot
             bool finale = _finale >= 0f;
             if (finale) _finale += _paused ? 0f : real;
             else if (_orb.AteTooth) { _finale = 0f; Sfx.Sting(); }
-            if (finale && _finale < 6f) { want = new Intent { Look = want.Look, Peek = _finale > 0.5f }; }
+            if (finale && (_finale < 6f || !Last)) { want = new Intent { Look = want.Look, Peek = _finale > 0.5f }; }
+            if (_finale > 11f && !Last) { Onward(); return; }
 
             // One place decides how fast time runs.
             _freeze -= real;
@@ -119,16 +133,16 @@ namespace Gutrot
             if (!_paused && _dive != null) TickDive(real, dt, want);
             else if (!_paused && CanDive && want.Swallow && _fresh)
             {
-                _dive = Dive.Begin(_cam, _orb, _orb.Belly, _eye.Yaw, _seed * 31 + ++_dives, _won / 2);
+                _dive = Dive.Begin(_cam, _orb, _orb.Belly, _eye.Yaw, _seed * 31 + ++_dives, _won / 2 + _life.Evening);
             }
             else if (!_paused)
             {
                 _eye.Turn(want.Look);
-                if (_prelude != null) _prelude.Push(dt);
+                if (_prelude != null) _prelude.Push(dt); else _sky.Tick(dt);
                 _orb.Tick(dt, want, _eye.Yaw, _eye.Peek);
                 if (_prelude != null) _prelude.Tick(dt, real, want);
-                _meadow.Menace = _slice < 4 || _prelude != null || _finale >= 0f || _orb.Map.Rooms.Count < HuntRooms && _dives == 0 ? 0 : 1 + (_orb.Radius > 1f ? 1 : 0) + (_orb.Radius > 1.6f ? 1 : 0);
-                _meadow.Hold = _eye.Peek > 0.4f;
+                _meadow.Menace = _slice < 4 || _prelude != null || _finale >= 0f || _orb.Map.Rooms.Count < HuntRooms && _dives == 0 ? 0 : _evening.Hunters + (_orb.Radius > 1.3f ? 1 : 0);
+                _meadow.Hold = _eye.Peek > 0.4f || _sky != null && _sky.Bright;
                 _meadow.Tick(dt, _orb.Position, _orb.Velocity, _orb.Radius, _orb.TopSpeed, _orb.Radius * Growth.Fits);
                 _eye.Tick(real, _orb, want.Peek);
                 _moved += want.Move.magnitude * real;
@@ -139,13 +153,16 @@ namespace Gutrot
         }
 
         /// <summary>"-slice 1" plays the first slice as it was, without the dive.</summary>
-        bool CanDive => _slice > 1 && _prelude == null && _finale < 0f && _eye.Peek > 0.9f && _orb.Map.Rooms.Count >= DiveRooms;
+        /// <summary>A belly you have beaten is the same belly until you eat more.</summary>
+        bool Digesting => _dives > 0 && _orb.Swallowed < _fedAt + DiveMeals;
+        bool CanDive => !Digesting && _slice > 1 && _prelude == null && _finale < 0f && _eye.Peek > 0.9f && _orb.Map.Rooms.Count >= DiveRooms;
 
         void TickDive(float real, float dt, Intent want)
         {
             _dive.Tick(real, dt, want);
             if (!_dive.Done) return;
             _orb.Spare(2.5f);
+            _fedAt = _orb.Swallowed;
             if (_dive.Won)
             {
                 DiveRun run = _dive.Run;
@@ -163,6 +180,16 @@ namespace Gutrot
             _dive = null;
         }
 
+        bool Last => _life.Evening == Evening.All.Length - 1 || _slice < 6;
+
+        /// <summary>The old one is eaten. The world you ate becomes the ground of the next one, and you are small on it.</summary>
+        void Onward()
+        {
+            _carry = new Life { Radius = Growth.StartRadius * 1.1f, Kept = System.Linq.Enumerable.ToArray(_orb.Powers.Held), Won = _won, Bursts = _life.Bursts, Evening = _life.Evening + 1 };
+            _pilot?.NextLife();
+            Restart();
+        }
+
         void DrawHud(float real)
         {
             string hint = "", big = "", small = "";
@@ -170,23 +197,27 @@ namespace Gutrot
             _hud.List(Held());
             _born += real;
             _hud.Cover(_prelude != null ? _prelude.Cover : _fadeIn ? 1f - Mathf.Clamp01(_born / 1.5f) : 0f);
-            bool bigEnough = _orb.Powers.CanSwallow(_orb.Radius, Meadow.ToothSize);
+            if (_finale > 5f && !Last) _hud.Cover(Mathf.Clamp01((_finale - 5f) / 1.5f));
+            bool bigEnough = _meadow.Goal != null && _orb.Powers.CanSwallow(_orb.Radius, _meadow.Goal.Size);
             if (_paused) { big = "resting"; small = Hands.Pad ? "START: keep eating  ·  SELECT: new world" : "Esc or click: keep eating  ·  R: new world  ·  F10: quit"; if (_prelude != null) small = Hands.Pad ? "START: go on  ·  SELECT: skip the opening" : "Esc or click: go on  ·  R: skip the opening  ·  F10: quit"; }
             else if (_prelude != null) { hint = _prelude.Hint; big = _prelude.Big; small = _prelude.Small; }
             else if (_dive != null) hint = _dive.Hint;
             else if (_told > 0f) { _told -= real; Hail(out big, out small); }
+            else if (_finale > 7f && !Last) { big = Evening.All[_life.Evening + 1].Name; small = _finale > 8f ? Evening.All[_life.Evening + 1].Line : ""; }
             else if (_finale > 2f && _finale < 6f) { big = "It fits."; small = $"{_orb.Map.Rooms.Count} rooms now live in you"; }
-            else if (_finale >= 6f) hint = Hands.Pad ? "SELECT: start again in a new world" : "R: start again in a new world";
-            else if (_moved < 1.2f) hint = Hands.Pad ? "LEFT STICK to drift  ·  RIGHT STICK to look" : "W A S D to drift  ·  mouse to look";
-            else if (_orb.Swallowed < 3) hint = Hands.Pad ? "hold RIGHT TRIGGER to turn inside out" : "hold LEFT MOUSE to turn inside out";
+            else if (_finale >= 6f && Last) hint = Hands.Pad ? "SELECT: start again in a new world" : "R: start again in a new world";
+            else if (_sky != null && _sky.Hint != "") hint = _sky.Hint;
+            else if (_life.Evening == 0 && _moved < 1.2f) hint = Hands.Pad ? "LEFT STICK to drift  ·  RIGHT STICK to look" : "W A S D to drift  ·  mouse to look";
+            else if (_life.Evening == 0 && _orb.Swallowed < 3) hint = Hands.Pad ? "hold RIGHT TRIGGER to turn inside out" : "hold LEFT MOUSE to turn inside out";
             else if (_meadow.Turned == 1 && _orb.Bites < 2 && Hunted()) hint = (Hands.Pad ? "LEFT TRIGGER" : "RIGHT MOUSE") + " to spit at it  ·  then swallow it while it is limp";
             else if (_orb.Map.Rooms.Count > 4 && !_peeked) hint = Hands.Pad ? "hold LEFT BUMPER to look inside yourself" : "hold TAB to look inside yourself";
+            else if (_eye.Peek > 0.5f && Digesting) hint = "still digesting  ·  eat more before you go back down";
             else if (_eye.Peek > 0.5f && _slice > 1 && _orb.Map.Rooms.Count >= DiveRooms) hint = Hands.Pad ? "RIGHT TRIGGER to fall in" : "LEFT MOUSE to fall in";
             else if (_slice > 1 && _dives == 0 && _orb.Map.Rooms.Count > 11) hint = "there is a way down into yourself";
             else if (_orb.Spat == 0 && _orb.Swallowed > 8 || _orb.PodsOpened == 0 && NearPod()) hint = (Hands.Pad ? "LEFT TRIGGER" : "RIGHT MOUSE") + " to spit your last meal  ·  sealed pods burst";
-            else if (bigEnough) hint = "the Old Tooth fits now";
+            else if (bigEnough) hint = _evening.Tough > 0 ? $"{_evening.Goal} fits now  ·  but it will fight" : $"{_evening.Goal} fits now";
 
-            float from = Growth.StartRadius, to = Meadow.ToothSize / _orb.Powers.Jaw;
+            float from = Growth.StartRadius, to = _evening.GoalSize / Growth.Fits / _orb.Powers.Jaw;
             _hud.Tick(real, hint, _dive != null || _prelude != null ? -1f : (_orb.Radius - from) / (to - from), big, small, _paused);
         }
 
@@ -198,9 +229,10 @@ namespace Gutrot
                 _burst = 0f;
                 _life.Bursts++;
                 _life.Radius = Growth.LastStage(Mathf.Max(_orb.Peak, _life.Radius));
-                _life.Kept = _orb.Powers.KeepOne(new System.Random(_seed * 13 + _life.Bursts));
+                Power? one = _orb.Powers.KeepOne(new System.Random(_seed * 13 + _life.Bursts));
+                _life.Kept = one.HasValue ? new[] { one.Value } : new Power[0];
                 _life.Won = _won;
-                Debug.Log($"PILOT: burst {_life.Bursts}, back to {_life.Radius:0.00}, kept {(_life.Kept.HasValue ? _life.Kept.Value.Tier + " " + _life.Kept.Value.Name : "nothing")}");
+                Debug.Log($"PILOT: burst {_life.Bursts}, back to {_life.Radius:0.00}, kept {(_life.Kept.Length > 0 ? _life.Kept[0].Tier + " " + _life.Kept[0].Name : "nothing")}");
             }
             _burst += real;
             _freeze -= real;
@@ -211,15 +243,15 @@ namespace Gutrot
             _eye.Turn(new Vector2(real * 14f, 0f));
             _eye.Tick(real, _orb, false);
             _hud.Cover(Mathf.InverseLerp(2.4f, 3.4f, _burst));
-            string big = _burst < 3.2f ? "" : _life.Kept.HasValue ? _life.Kept.Value.Name : "Nothing stayed.";
-            string small = _burst < 3.2f ? "" : _life.Kept.HasValue ? $"{_life.Kept.Value.Tier.ToString().ToLowerInvariant()}  ·  this stays with you" : "but you are still hungry";
+            string big = _burst < 3.2f ? "" : _life.Kept.Length > 0 ? _life.Kept[0].Name : "Nothing stayed.";
+            string small = _burst < 3.2f ? "" : _life.Kept.Length > 0 ? $"{_life.Kept[0].Tier.ToString().ToLowerInvariant()}  ·  this stays with you" : "but you are still hungry";
             if (_prelude != null)
             {
                 big = _burst < 3.2f ? "" : _prelude.Held ? "Too much to hold." : "It held you to the end.";
                 small = _burst < 5f ? "" : "one small piece of you rolled away into the grass";
-                _life.Kept = null;
+                _life.Kept = new Power[0];
             }
-            _hud.Tint(_life.Kept.HasValue ? Beads.Of(_life.Kept.Value.Tier) : Look.Bone);
+            _hud.Tint(_life.Kept.Length > 0 ? Beads.Of(_life.Kept[0].Tier) : Look.Bone);
             _hud.Tick(real, "", -1f, big, small, false);
             if (_burst < (_prelude != null ? 8.5f : 6f)) return;
             if (_prelude == null) _carry = _life;
@@ -278,7 +310,7 @@ namespace Gutrot
         void Restart()
         {
             _storyTold = true;
-            _fadeIn = _prelude != null || _burst >= 0f;
+            _fadeIn = _prelude != null || _burst >= 0f || _carry != null;
             _nextSeed = UnityEngine.Random.Range(1, 65536);
             Time.timeScale = 1f;
             AudioListener.pause = false;

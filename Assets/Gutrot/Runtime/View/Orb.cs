@@ -24,7 +24,11 @@ namespace Gutrot
         public int PodsOpened { get; private set; }
         public PowerSet Powers { get; } = new PowerSet();
         Beads _beads;
+        /// <summary>The thing that was too big is inside you now.</summary>
         public bool AteTooth { get; private set; }
+        public System.Action<float> AteGrub;
+        /// <summary>How strong your light is, 0 to 1 and a little more.</summary>
+        public float Lamp = 1f;
         public float Reach => (Radius * 4.6f + 1.1f) * Powers.Breath;
 
         readonly Swallow _mouth = new Swallow();
@@ -47,7 +51,7 @@ namespace Gutrot
         float _safe;
 
         /// <summary>A hunter bites back, so it only goes down while it is limp or worn out. Then it folds up small.</summary>
-        bool FitsIn(Meal m) => m.Hunt == null ? Powers.CanSwallow(Radius, m.Size) : m.Limp && Powers.CanSwallow(Radius, m.Size * 0.62f);
+        bool FitsIn(Meal m) => m.Hunt == null ? Powers.CanSwallow(Radius, m.Size) : m.Limp && Powers.CanSwallow(Radius, m.IsGoal ? m.Size : m.Size * 0.62f);
 
         /// <summary>A hunter got you. It costs two petals and your last meal. With no petals left, you burst.</summary>
         void Bitten(Meal by) => Hurt(by.Position, 2);
@@ -105,17 +109,6 @@ namespace Gutrot
         /// <summary>The belly threw you out.</summary>
         public void Bruise() { for (int i = 0; i < 3; i++) _skin.Shed(); _jelly = 0.15f; }
 
-        /// <summary>A new life after a burst: as big as your last stage, holding what stayed with you.</summary>
-        public void Reborn(float radius, Power? kept)
-        {
-            _bulk = radius * radius * radius;
-            Radius = radius;
-            Position = Meadow.Start + Vector3.up * (Ground.Height(Meadow.Start) + Radius * 1.3f);
-            _hover = Position.y;
-            if (kept.HasValue) Powers.Add(kept.Value);
-            _meadow.Calm = Powers.Calm;
-        }
-
         /// <summary>A moment in which nothing can bite you.</summary>
         public void Spare(float seconds) => _safe = Mathf.Max(_safe, seconds);
         /// <summary>The biggest you have been in this life.</summary>
@@ -149,6 +142,8 @@ namespace Gutrot
             }
             while (PetalCount < OrbSkin.Petals) _skin.Regrow(Look.Honey);
             foreach (Power p in powers) Powers.Add(p);
+            _meadow.Calm = Powers.Calm;
+            Place(Position);
         }
 
         Morsel TakeBack()
@@ -277,9 +272,10 @@ namespace Gutrot
 
             if (_rammed != null) { OpenPod(_rammed); _rammed = null; }
 
-            float goal = Ground.Height(p) + Radius * 1.28f + Mathf.Sin(Time.time * 2.4f) * 0.06f * Radius;
+            float floor = Mathf.Max(Ground.Height(p), Ground.Water - Radius * 0.75f);
+            float goal = floor + Radius * 1.28f + Mathf.Sin(Time.time * 2.4f) * 0.06f * Radius;
             _hoverSpeed += ((goal - _hover) * 70f - _hoverSpeed * 11f) * dt;
-            _hover = Mathf.Max(_hover + _hoverSpeed * dt, Ground.Height(p) + Radius * 1.02f);
+            _hover = Mathf.Max(_hover + _hoverSpeed * dt, floor + Radius * 1.02f);
             p.y = _hover;
             Position = p;
 
@@ -365,7 +361,8 @@ namespace Gutrot
                 _skin.Regrow(Look.Of(m.Food.Kind));
                 Swallowed++;
                 if (m.Hunt != null) AteHunters++;
-                if (m.Food.Kind == FoodKind.OldTooth) AteTooth = true;
+                if (m.IsGoal) AteTooth = true;
+                if (m.Food.Kind == FoodKind.Glowgrub) AteGrub?.Invoke(m.Size);
             }
         }
 
@@ -470,8 +467,18 @@ namespace Gutrot
                     if (hit == shot || hit.SpatFor > 0f) continue;
                     float need = hit.Size * 1.05f + shot.Size;
                     if ((hit.Position - shot.Position).sqrMagnitude > need * need) continue;
-                    if (hit.Hunt != null)
+                    if (hit.Hunt != null && hit.Tough > 0)
                     {
+                        hit.Tough--;
+                        hit.Strain = 2f;
+                        Sfx.Tonk(hit.Size);
+                        Game.Freeze(0.05f);
+                        Game.Shake(0.4f);
+                        Fx.Puff(hit.Position, Look.Honey, 10, hit.Size * 0.08f, 6f);
+                    }
+                    else if (hit.Hunt != null)
+                    {
+                        hit.Tough = hit.IsGoal ? 1 : 0;
                         hit.Hunt.Stun();
                         hit.Stunned = Hunter.StunTime;
                         hit.Strain = 1f;
@@ -485,7 +492,7 @@ namespace Gutrot
                         OpenPod(hit);
                     }
                     else if (hit.Food.Kind == FoodKind.Glowgrub) { hit.Stunned = 3f; hit.Strain = 1f; Sfx.Bump(hit.Size, 5f); }
-                    else if (Powers.Crack < 1f && !FitsIn(hit) && hit.Food.Kind != FoodKind.OldTooth) Crack(hit);
+                    else if (Powers.Crack < 1f && !FitsIn(hit) && !hit.IsGoal) Crack(hit);
                     else if (hit.Size > shot.Size) { hit.Strain = 1f; Sfx.Tonk(hit.Size); }
                     else continue;
                     shot.Velocity = Vector3.Reflect(shot.Velocity, (shot.Position - hit.Position).normalized) * 0.35f + Vector3.up * 2f;
@@ -562,7 +569,7 @@ namespace Gutrot
             _belly.Tick(dt, push, peek);
 
             float lamps = Mathf.Min(1f, Map.Count(FoodKind.Glowgrub) * 0.12f);
-            Look.Frame(Position, Radius, 0.45f + lamps + (Powers.Calm ? 0.35f : 0f) + _glow * 0.9f, peek);
+            Look.Frame(Position, Radius, (0.45f + lamps + (Powers.Calm ? 0.35f : 0f)) * Lamp + _glow * 0.9f, peek);
             Sfx.Breath(_mouth.Inhaling ? Mathf.Clamp01(_mouth.Openness) : 0f, _strain, Radius);
         }
     }

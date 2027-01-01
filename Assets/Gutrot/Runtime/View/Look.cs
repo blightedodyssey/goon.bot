@@ -12,7 +12,8 @@ namespace Gutrot
         public static readonly Color Plum = Hex(0x7B3F78), Butter = Hex(0xF6DFA0), Bone = Hex(0xEFE6D2);
         public static readonly Color Slate = Hex(0x6E8494), SlateDark = Hex(0x45596B), Water = Hex(0x69D2D6);
         public static readonly Color Leaf = Hex(0xB7C94B), Night = Hex(0x1F3440);
-        static readonly Color Haze = Hex(0xE08A8C), High = Hex(0x4C4A8C);
+        /// <summary>The air of the evening.</summary>
+        public static Color Haze = Hex(0xE08A8C), High = Hex(0x4C4A8C);
 
         public static Material Solid, Gut, Turned, Grass, TwoSided, Inside, InnerWall, OuterSkin, Collar;
 

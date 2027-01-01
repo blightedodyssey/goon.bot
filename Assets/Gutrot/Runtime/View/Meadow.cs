@@ -10,7 +10,9 @@ namespace Gutrot
         public Transform At;
         public Vector3 Position, Velocity;
         public float Spin, Strain, SpatFor, NextHop, Stunned, Appear = 1f;
-        public bool IsPod, Loose, Inhaled;
+        public bool IsPod, Loose, Inhaled, IsGoal;
+        /// <summary>Hits it shrugs off before it goes limp.</summary>
+        public int Tough;
         /// <summary>Knocked out of you, not aimed at anything.</summary>
         public bool Dropped;
         public int Seed;
@@ -25,7 +27,7 @@ namespace Gutrot
     /// <summary>The clearing: ground, grass, horizon and everything edible in it.</summary>
     public sealed class Meadow : MonoBehaviour
     {
-        public const float ToothSize = 2f, Gravity = 17f;
+        public const float Gravity = 17f;
         public static readonly Vector3 Start = new Vector3(0f, 0f, -40f);
         static readonly Vector3 ToothSpot = new Vector3(0f, 0f, 14f);
 
@@ -45,15 +47,21 @@ namespace Gutrot
         public readonly List<Meal> Meals = new List<Meal>();
         System.Random _rng;
         bool _bare;
+        public Evening Evening { get; private set; }
+        /// <summary>The thing that is too big, until it is not.</summary>
+        public Meal Goal { get; private set; }
+        /// <summary>How anything loose is carried at a place, by wind or water.</summary>
+        public System.Func<Vector3, Vector3> Carry;
         Mesh _pod;
 
         /// <summary>Bare is the prelude: no food, a wide clearing in the middle, and no dead giant on the horizon yet.</summary>
-        public void Build(int seed, bool bare = false)
+        public void Build(int seed, Evening evening, bool bare = false)
         {
+            Evening = evening;
             _bare = bare;
             _rng = new System.Random(seed);
             _pod = Model("Pod", 0) ?? Shapes.Pod();
-            Solid("Ground", GroundMesh(), Look.Solid, false);
+            Solid("Ground", GroundMesh(evening.Soil), Look.Solid, false);
             Solid("Grass", GrassMesh(), Look.Grass, false);
             TallGrass();
             Mesh beast = Model("Beast", 0);
@@ -76,8 +84,10 @@ namespace Gutrot
             }
 
             if (bare) return;
-            Meal tooth = Spawn(new Morsel(FoodKind.OldTooth, ToothSize), ToothSpot);
-            tooth.At.rotation = Quaternion.Euler(0f, 180f, 0f);
+            Goal = Spawn(new Morsel(evening.Kind, evening.GoalSize), ToothSpot);
+            Goal.IsGoal = true;
+            Goal.Tough = evening.Tough;
+            Goal.At.rotation = Quaternion.Euler(0f, 180f, 0f);
 
             for (int i = 0; i < 9; i++)
             {
@@ -108,6 +118,7 @@ namespace Gutrot
         FoodKind Pick()
         {
             int r = _rng.Next(100);
+            if (Evening.Lamp && r < 22) return FoodKind.Glowgrub;
             return r < 24 ? FoodKind.Puffcap : r < 44 ? FoodKind.Pebblet : r < 60 ? FoodKind.Dewbead
                  : r < 74 ? FoodKind.Thornbud : r < 87 ? FoodKind.Ribcurl : FoodKind.Glowgrub;
         }
@@ -212,13 +223,18 @@ namespace Gutrot
             foreach (Meal m in Meals)
             {
                 float d = (m.Position - orb).magnitude;
-                if (m.IsPod || m.Hunt != null || m.Loose || m.Food.Kind == FoodKind.OldTooth || d < 7f + fits * 2f || d > 34f) continue;
+                if (m.IsPod || m.Hunt != null || m.Loose || m.IsGoal || d < 7f + fits * 2f || d > 34f) continue;
                 float score = Mathf.Abs(m.Size / fits - 1.25f) * 30f + d;
                 if (score < best) { best = score; pick = m; }
             }
             if (pick == null) return;
             if (pick.Size < fits * 1.05f || pick.Size > fits * 1.45f) pick.Food = new Morsel(pick.Food.Kind, Mathf.Clamp(pick.Size, fits * 1.05f, fits * 1.45f));
-            pick.Hunt = new Hunter(new Vector3(pick.Position.x, 0f, pick.Position.z), pick.Seed & 0xffff);
+            Wake(pick);
+        }
+
+        void Wake(Meal pick)
+        {
+            pick.Hunt = new Hunter(new Vector3(pick.Position.x, 0f, pick.Position.z), pick.Seed & 0xffff, Evening.Bold);
             pick.At.GetComponent<MeshRenderer>().sharedMaterial = Look.Turned;
             _maw ??= Shapes.Maw();
             DiveParts.Make("Maw", pick.At, _maw, Look.Inside, false);
@@ -253,7 +269,7 @@ namespace Gutrot
             bool bit = h.Tick(dt, m.Size, orb, _prey, orbRadius, orbSpeed, !Hold && !Busy(m));
             Vector3 p = Ground.Contain(h.At, m.Size + 1f);
             float crouch = h.Warn, hop = h.State == Hunter.Mood.Stalking ? Mathf.Abs(Mathf.Sin(h.Clock * 7f)) * 0.22f : h.State == Hunter.Mood.Lunging ? 0.35f : 0f;
-            p.y = Ground.Height(p) + m.RestHeight * (1f - crouch * 0.3f) + hop * m.Size;
+            p.y = Ground.Surface(p) + m.RestHeight * (1f - crouch * 0.3f) + hop * m.Size;
             m.Position = p;
             m.Strain = Mathf.Max(m.Strain, crouch * 1.4f);
             m.At.rotation = Quaternion.LookRotation(h.Facing) * Quaternion.Euler(crouch * -14f + (h.State == Hunter.Mood.Lunging ? 22f : 0f), 0f,
@@ -261,13 +277,15 @@ namespace Gutrot
             if (was != h.State && h.State == Hunter.Mood.Crouching) Sfx.Snarl();
             if (was != h.State && h.State == Hunter.Mood.Lunging) Sfx.Open(1.6f);
             if (bit) Bite?.Invoke(m);
-            if (h.LostInterest) Calmed(m);
+            if (h.LostInterest) { Calmed(m); m.Tough = Evening.Tough; }
         }
 
         public void Tick(float dt, Vector3 orb, Vector3 orbVelocity, float orbRadius, float orbSpeed, float fits)
         {
             _prey = orbVelocity;
             Haunt(dt, orb, fits);
+            // From the second evening on, the old ones do not lie still once you could eat them.
+            if (Goal != null && Goal.Hunt == null && Evening.Tough > 0 && Menace > 0 && Goal.Size <= fits && (Goal.Position - orb).magnitude < 16f) Wake(Goal);
             for (int i = Meals.Count - 1; i >= 0; i--)
             {
                 Meal m = Meals[i];
@@ -281,7 +299,7 @@ namespace Gutrot
                 {
                     m.Velocity += Vector3.down * (Gravity * dt);
                     m.Position = Ground.Contain(m.Position + m.Velocity * dt, 1f);
-                    float floor = Ground.Height(m.Position) + m.RestHeight;
+                    float floor = Ground.Surface(m.Position) + m.RestHeight;
                     if (m.Position.y < floor)
                     {
                         m.Position.y = floor;
@@ -293,6 +311,12 @@ namespace Gutrot
                         if (m.Velocity.sqrMagnitude < 0.25f) { m.Loose = false; m.Velocity = Vector3.zero; m.Spin = 0f; }
                     }
                     if (m.Spin != 0f) m.At.Rotate(0.4f * m.Spin * dt, m.Spin * dt, 0f, Space.World);
+                }
+
+                if (Carry != null && !m.Inhaled && !m.IsPod && !m.IsGoal && m.Hunt == null)
+                {
+                    m.Position = Ground.Contain(m.Position + Carry(m.Position) * (dt * 0.8f), 1f);
+                    if (!m.Loose) m.Position.y = Mathf.Lerp(m.Position.y, Ground.Surface(m.Position) + m.RestHeight, 1f - Mathf.Exp(-6f * dt));
                 }
 
                 float near = Mathf.Exp(-(m.Position - orb).sqrMagnitude / (orbRadius * orbRadius * 30f));
@@ -353,7 +377,7 @@ namespace Gutrot
             }
         }
 
-        static Mesh GroundMesh()
+        static Mesh GroundMesh(Color soil)
         {
             const int n = 150;
             const float span = 150f;
@@ -367,7 +391,7 @@ namespace Gutrot
                     k.Add(new Vector3(px, Ground.Height(px, pz), pz));
                     float a = Mathf.PerlinNoise(px * 0.07f + 40f, pz * 0.07f + 40f), b = Mathf.PerlinNoise(px * 0.31f + 9f, pz * 0.31f + 9f);
                     Color col = Color.Lerp(Look.MossDeep, Look.Moss, a * 1.4f);
-                    c.Add(MeshKit.Tone(Color.Lerp(col, Look.MossPale, Mathf.Clamp01(b * 1.6f - 0.75f))));
+                    c.Add(MeshKit.Tone(Color.Lerp(col, Look.MossPale, Mathf.Clamp01(b * 1.6f - 0.75f)) * soil));
                 }
             for (int z = 0; z < n; z++)
                 for (int x = 0; x < n; x++)

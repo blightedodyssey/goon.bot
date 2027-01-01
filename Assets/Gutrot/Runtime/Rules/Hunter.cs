@@ -14,7 +14,7 @@ namespace Gutrot
         const float Lock = 0.38f, StalkPace = 0.85f, ChasePace = 1.2f, CreepPace = 0.9f, LungePace = 3f, Lead = 0.5f;
         const int Patience = 5;
 
-        readonly float _side;
+        readonly float _side, _bold;
         float _wait;
         int _missed;
 
@@ -25,11 +25,13 @@ namespace Gutrot
         /// <summary>0 to 1 while it winds up. Always show it.</summary>
         public float Warn => State == Mood.Crouching ? Mathf.Clamp01(Clock / CrouchTime) : 0f;
 
-        public Hunter(Vector3 at, int seed)
+        /// <summary>Bold, 0 to 1, shortens the waits between jumps. The warning before a jump never gets shorter.</summary>
+        public Hunter(Vector3 at, int seed, float bold = 0f)
         {
+            _bold = bold;
             At = at;
             _side = seed % 2 == 0 ? 1f : -1f;
-            _wait = 1.2f + seed % 7 * 0.2f;
+            _wait = (1.2f + seed % 7 * 0.2f) * (1f - 0.5f * bold);
         }
 
         public void Stun() => Go(Mood.Stunned);
@@ -74,7 +76,7 @@ namespace Gutrot
                     if (Clock > LungeTime) { _missed++; Go(Mood.Tired); }
                     break;
                 case Mood.Tired:
-                    if (Clock > TiredTime) Go(Mood.Stalking);
+                    if (Clock > TiredTime * (1f - 0.25f * _bold)) Go(Mood.Stalking);
                     break;
                 default:
                     if (Clock > StunTime) Go(Mood.Stalking);
