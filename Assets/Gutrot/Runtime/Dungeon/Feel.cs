@@ -68,73 +68,120 @@ namespace Gutrot
         public const float RunPoseSpeed = 0.35f; // Speed squared above which he looks like running.
         public const int LandSteps = 8; // Steps used when checking where a knock-back can land.
 
-        // Weapon: hold times
+        // Weapon: hold times. The jaw's heavy is a long bite. Rib and bell heavies come sooner.
         public const float HoldRib = 0.16f; // Hold time before the rib hook heavy attack, seconds.
         public const float HoldBell = 0.18f; // Hold time before the bone bell heavy attack, seconds.
-        public const float HoldJaw = 0.22f; // Hold time before the jawbone heavy attack, seconds.
+        public const float HoldJaw = 0.7f; // Hold time before the jawbone heavy attack, seconds.
+        public const float LightStop = 0.05f; // Hit stop on a light blow, seconds.
+        public const float HeavyStop = 0.10f; // Hit stop on a heavy blow, seconds.
+        public const float FinishStop = 0.14f; // Hit stop when a finisher lands, seconds.
+        public const float FinishTime = 0.7f; // Swallowing a finished foe takes this long, seconds.
+        public const float FinishReach = 1.4f; // He must be this close to swallow a marked foe, metres.
+        public const float AimBend = 20f; // An attack may turn toward a foe by this much, degrees.
+        public const float StepMin = 0.4f; // Shortest attack step, metres.
+        public const float StepMax = 1.2f; // Longest attack step, metres.
+        public const float ShockRadius = 2.5f; // Jaw slam shockwave, metres.
+        public const float PullIn = 1f; // Rib spin pulls everyone this far in, metres.
+        public const float HaltRadius = 6f; // Bell tool stops foes inside this, metres.
+        public const float HaltTime = 1f; // Bell tool hold, seconds.
+        public const float ClampDist = 5f; // Jaw tool pulls him this far, metres.
+        public const float BeatTime = 0.5f; // Bell ring closes on this beat, seconds.
+        public const float BeatWindow = 0.08f; // A hit this close to the close is on the beat, seconds.
+        public const float LowLife = 0.15f; // A foe this hurt, or stunned, can be swallowed.
+        public const float RunSpeed = 0.7f; // Fraction of run speed that counts as a running attack.
 
-        // Weapon: rib hook, light 1 (a quick poke)
-        public const float Rib1Wind = 0.05f, Rib1Live = 0.09f, Rib1Back = 0.12f;
-        public const float Rib1Reach = 1.85f, Rib1Arc = 120f, Rib1Push = 3.2f, Rib1Freeze = 0.05f;
+        // Weapon: rib hook, light 1 (a long poke)
+        public const float Rib1Wind = 0.10f, Rib1Live = 0.06f, Rib1Back = 0.08f;
+        public const float Rib1Reach = 2.40f, Rib1Arc = 70f, Rib1Push = 2.4f, Rib1Freeze = 0.05f;
         public const int Rib1Hurt = 1;
-        // Weapon: rib hook, light 2 (a wide backhand)
-        public const float Rib2Wind = 0.04f, Rib2Live = 0.09f, Rib2Back = 0.11f;
-        public const float Rib2Reach = 1.95f, Rib2Arc = 140f, Rib2Push = 3.6f, Rib2Freeze = 0.05f;
+        public const float Rib1Step = 0.45f;
+        // Weapon: rib hook, light 2 (a wide reap)
+        public const float Rib2Wind = 0.14f, Rib2Live = 0.10f, Rib2Back = 0.14f;
+        public const float Rib2Reach = 2.20f, Rib2Arc = 200f, Rib2Push = 3.4f, Rib2Freeze = 0.05f;
         public const int Rib2Hurt = 1;
-        // Weapon: rib hook, light 3 (a wide reap)
-        public const float Rib3Wind = 0.07f, Rib3Live = 0.12f, Rib3Back = 0.16f;
-        public const float Rib3Reach = 2.15f, Rib3Arc = 170f, Rib3Push = 5f, Rib3Freeze = 0.05f;
+        public const float Rib2Step = 0.55f;
+        // Weapon: rib hook, light 3 (a full spin that pulls in)
+        public const float Rib3Wind = 0.18f, Rib3Live = 0.12f, Rib3Back = 0.16f;
+        public const float Rib3Reach = 2.05f, Rib3Arc = 360f, Rib3Push = 1.2f, Rib3Freeze = 0.05f;
         public const int Rib3Hurt = 1;
+        public const float Rib3Step = 0.40f;
         // Weapon: rib hook, heavy (throw and yank)
-        public const float RibHeavyWind = 0.16f, RibHeavyLive = 0.12f, RibHeavyBack = 0.2f;
-        public const float RibHeavyReach = 2.3f, RibHeavyArc = 90f, RibHeavyPush = 7.5f, RibHeavyFreeze = 0.09f;
+        public const float RibHeavyWind = 0.16f, RibHeavyLive = 0.12f, RibHeavyBack = 0.18f;
+        public const float RibHeavyReach = 0f, RibHeavyArc = 0f, RibHeavyPush = 6f, RibHeavyFreeze = 0.10f;
         public const int RibHeavyHurt = 1;
-        // Weapon: rib hook, tool (the thrown hook)
-        public const float RibSecondWind = 0.1f, RibSecondLive = 0.08f, RibSecondBack = 0.14f;
+        public const float RibHeavyStep = 0.40f;
+        // Weapon: rib hook, running (slide and cut)
+        public const float RibRunWind = 0.12f, RibRunLive = 0.10f, RibRunBack = 0.14f;
+        public const float RibRunReach = 1.70f, RibRunArc = 80f, RibRunPush = 4.5f, RibRunFreeze = 0.05f;
+        public const int RibRunHurt = 1;
+        public const float RibRunStep = 1.20f;
+        // Weapon: rib hook, tool (grapple to a ledge or a big body)
+        public const float RibSecondWind = 0.14f, RibSecondLive = 0.10f, RibSecondBack = 0.16f;
         public const float RibSecondReach = 0f, RibSecondArc = 0f, RibSecondPush = 0f, RibSecondFreeze = 0.05f;
         public const int RibSecondHurt = 0;
+        public const float RibSecondStep = 0.40f;
 
-        // Weapon: jawbone, light 1 (side sweep)
-        public const float Jaw1Wind = 0.2f, Jaw1Live = 0.12f, Jaw1Back = 0.26f;
-        public const float Jaw1Reach = 1.55f, Jaw1Arc = 70f, Jaw1Push = 6.5f, Jaw1Freeze = 0.05f;
-        public const int Jaw1Hurt = 1;
-        // Weapon: jawbone, light 2 (backhand)
-        public const float Jaw2Wind = 0.18f, Jaw2Live = 0.12f, Jaw2Back = 0.24f;
-        public const float Jaw2Reach = 1.6f, Jaw2Arc = 80f, Jaw2Push = 7f, Jaw2Freeze = 0.05f;
-        public const int Jaw2Hurt = 1;
-        // Weapon: jawbone, light 3 (overhead slam)
-        public const float Jaw3Wind = 0.24f, Jaw3Live = 0.14f, Jaw3Back = 0.3f;
-        public const float Jaw3Reach = 1.7f, Jaw3Arc = 90f, Jaw3Push = 8.5f, Jaw3Freeze = 0.05f;
+        // Weapon: jawbone, light 1 (a huge side sweep)
+        public const float Jaw1Wind = 0.22f, Jaw1Live = 0.16f, Jaw1Back = 0.28f;
+        public const float Jaw1Reach = 1.65f, Jaw1Arc = 120f, Jaw1Push = 7.2f, Jaw1Freeze = 0.05f;
+        public const int Jaw1Hurt = 2;
+        public const float Jaw1Step = 0.50f;
+        // Weapon: jawbone, light 2 (a backhand)
+        public const float Jaw2Wind = 0.28f, Jaw2Live = 0.16f, Jaw2Back = 0.26f;
+        public const float Jaw2Reach = 1.75f, Jaw2Arc = 100f, Jaw2Push = 7.8f, Jaw2Freeze = 0.05f;
+        public const int Jaw2Hurt = 2;
+        public const float Jaw2Step = 0.55f;
+        // Weapon: jawbone, light 3 (overhead slam and shockwave)
+        public const float Jaw3Wind = 0.34f, Jaw3Live = 0.18f, Jaw3Back = 0.30f;
+        public const float Jaw3Reach = 1.50f, Jaw3Arc = 80f, Jaw3Push = 9f, Jaw3Freeze = 0.05f;
         public const int Jaw3Hurt = 2;
-        // Weapon: jawbone, heavy (charge and bite)
-        public const float JawHeavyWind = 0.32f, JawHeavyLive = 0.16f, JawHeavyBack = 0.36f;
-        public const float JawHeavyReach = 1.85f, JawHeavyArc = 60f, JawHeavyPush = 10f, JawHeavyFreeze = 0.09f;
+        public const float Jaw3Step = 0.60f;
+        // Weapon: jawbone, heavy (bite and hold)
+        public const float JawHeavyWind = 0.32f, JawHeavyLive = 0.18f, JawHeavyBack = 0.34f;
+        public const float JawHeavyReach = 1.90f, JawHeavyArc = 55f, JawHeavyPush = 8f, JawHeavyFreeze = 0.10f;
         public const int JawHeavyHurt = 2;
-        // Weapon: jawbone, tool (the clamp)
-        public const float JawSecondWind = 0.18f, JawSecondLive = 0.16f, JawSecondBack = 0.28f;
-        public const float JawSecondReach = 1.45f, JawSecondArc = 50f, JawSecondPush = 2f, JawSecondFreeze = 0.05f;
+        public const float JawHeavyStep = 0.70f;
+        // Weapon: jawbone, running (shoulder, then uppercut)
+        public const float JawRunWind = 0.24f, JawRunLive = 0.14f, JawRunBack = 0.26f;
+        public const float JawRunReach = 1.45f, JawRunArc = 70f, JawRunPush = 8.2f, JawRunFreeze = 0.05f;
+        public const int JawRunHurt = 2;
+        public const float JawRunStep = 1.10f;
+        // Weapon: jawbone, tool (clamp the floor and pull)
+        public const float JawSecondWind = 0.30f, JawSecondLive = 0.16f, JawSecondBack = 0.28f;
+        public const float JawSecondReach = 0f, JawSecondArc = 0f, JawSecondPush = 0f, JawSecondFreeze = 0.05f;
         public const int JawSecondHurt = 0;
+        public const float JawSecondStep = 0.40f;
 
         // Weapon: bone bell, light 1 (a swing)
-        public const float Bell1Wind = 0.08f, Bell1Live = 0.1f, Bell1Back = 0.16f;
-        public const float Bell1Reach = 1.3f, Bell1Arc = 50f, Bell1Push = 1.6f, Bell1Freeze = 0.05f;
+        public const float Bell1Wind = 0.16f, Bell1Live = 0.10f, Bell1Back = 0.16f;
+        public const float Bell1Reach = 1.80f, Bell1Arc = 70f, Bell1Push = 2.0f, Bell1Freeze = 0.05f;
         public const int Bell1Hurt = 1;
+        public const float Bell1Step = 0.40f;
         // Weapon: bone bell, light 2 (a swing back)
-        public const float Bell2Wind = 0.07f, Bell2Live = 0.1f, Bell2Back = 0.15f;
-        public const float Bell2Reach = 1.35f, Bell2Arc = 55f, Bell2Push = 1.7f, Bell2Freeze = 0.05f;
+        public const float Bell2Wind = 0.18f, Bell2Live = 0.10f, Bell2Back = 0.15f;
+        public const float Bell2Reach = 1.90f, Bell2Arc = 100f, Bell2Push = 2.3f, Bell2Freeze = 0.05f;
         public const int Bell2Hurt = 1;
+        public const float Bell2Step = 0.45f;
         // Weapon: bone bell, light 3 (a high slam)
-        public const float Bell3Wind = 0.1f, Bell3Live = 0.12f, Bell3Back = 0.18f;
-        public const float Bell3Reach = 1.45f, Bell3Arc = 60f, Bell3Push = 2f, Bell3Freeze = 0.05f;
+        public const float Bell3Wind = 0.22f, Bell3Live = 0.12f, Bell3Back = 0.18f;
+        public const float Bell3Reach = 1.55f, Bell3Arc = 48f, Bell3Push = 3.1f, Bell3Freeze = 0.05f;
         public const int Bell3Hurt = 1;
-        // Weapon: bone bell, heavy (a whirl)
-        public const float BellHeavyWind = 0.2f, BellHeavyLive = 0.14f, BellHeavyBack = 0.22f;
-        public const float BellHeavyReach = 1.8f, BellHeavyArc = 80f, BellHeavyPush = 2.4f, BellHeavyFreeze = 0.09f;
+        public const float Bell3Step = 0.50f;
+        // Weapon: bone bell, heavy (a whirl that blocks small shots)
+        public const float BellHeavyWind = 0.24f, BellHeavyLive = 0.16f, BellHeavyBack = 0.20f;
+        public const float BellHeavyReach = 1.90f, BellHeavyArc = 360f, BellHeavyPush = 2.6f, BellHeavyFreeze = 0.10f;
         public const int BellHeavyHurt = 1;
-        // Weapon: bone bell, tool (ring all enemies)
-        public const float BellSecondWind = 0.06f, BellSecondLive = 0.08f, BellSecondBack = 0.12f;
+        public const float BellHeavyStep = 0.40f;
+        // Weapon: bone bell, running (throw the bell and follow)
+        public const float BellRunWind = 0.18f, BellRunLive = 0.12f, BellRunBack = 0.18f;
+        public const float BellRunReach = 0.80f, BellRunArc = 40f, BellRunPush = 3.2f, BellRunFreeze = 0.05f;
+        public const int BellRunHurt = 1;
+        public const float BellRunStep = 0.90f;
+        // Weapon: bone bell, tool (one ring, everyone nearby stops)
+        public const float BellSecondWind = 0.20f, BellSecondLive = 0.12f, BellSecondBack = 0.16f;
         public const float BellSecondReach = 0f, BellSecondArc = 0f, BellSecondPush = 0f, BellSecondFreeze = 0.05f;
         public const int BellSecondHurt = 0;
+        public const float BellSecondStep = 0.40f;
 
         // Weapon: rib hook
         public const float HookSpeed = 18f; // Rib hook flight speed, metres per second.

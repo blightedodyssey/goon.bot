@@ -6,7 +6,7 @@ namespace Gutrot
     public sealed class DungeonPilot
     {
         float _time, _logIn = 1f, _toolIn, _secondIn = 1.2f, _rollIn, _hold, _blinkIn = 4.5f, _hopIn = 7f, _again = -1f, _dt;
-        int _tool, _taps, _mask;
+        int _tool, _taps, _mask, _plan, _seenMove;
         bool _holding, _arm, _grazeNext, _plunged;
         const float LengthMin = 1f;
 
@@ -85,24 +85,54 @@ namespace Gutrot
                 w.Move = Yard.ScreenMove(side);
                 return Spice(ring, w);
             }
-            float reach = want == WeaponKind.Jaw ? 1.35f : want == WeaponKind.Bell ? 2.5f : 1.7f;
+            float reach = want == WeaponKind.Jaw ? 1.35f : want == WeaponKind.Bell ? 1.9f : 2.1f;
             if (dist > reach)
                 w.Move = Yard.ScreenMove(aim);
-            else if (dist < 0.75f)
+            else if (dist < 0.7f)
                 w.Move = Yard.ScreenMove(new Vector2(-aim.y, aim.x));
-            _secondIn -= dt;
-            if (_secondIn <= 0f) { _secondIn = 3.4f; w.Second = true; }
+            if (ring.FinishNear(Feel.FinishReach) && ring.Hero.Phase == HeroPhase.Idle)
+            {
+                w.Second = true;
+                NoteWeapon(ring);
+                return Spice(ring, w);
+            }
             if (_holding)
             {
                 _hold -= dt;
                 w.Light = _hold > 0f;
-                if (!w.Light) _holding = false;
+                if (!w.Light) { _holding = false; _plan = 4; }
+                NoteWeapon(ring);
+                return w;
             }
-            else if (dist <= reach + 0.3f && ring.Hero.Phase == HeroPhase.Idle)
+            _secondIn -= dt;
+            bool close = dist <= reach + 0.35f && ring.Hero.Phase == HeroPhase.Idle;
+            if (close && _plan == 4)
+            {
+                w.Move = Yard.ScreenMove(aim);
+                bool fast = ring.Hero.V.sqrMagnitude >= Feel.Top * Feel.Top * Feel.RunSpeed * Feel.RunSpeed || ring.Hero.RunFor >= Feel.SprintTime;
+                if (fast) { w.Light = true; _plan = 5; }
+            }
+            else if (close && _plan == 5)
+            {
+                w.Second = true;
+                _plan = 0;
+            }
+            else if (close && _plan == 3)
+            {
+                _holding = true;
+                _hold = WeaponBook.Hold(ring.Hero.Hand) + 0.12f;
+                w.Light = true;
+            }
+            else if (close)
             {
                 _taps++;
-                if (_taps % 4 == 0) { _holding = true; _hold = 0.26f; w.Light = true; }
-                else w.Light = true;
+                w.Light = true;
+                _plan = _plan >= 2 ? 3 : _plan + 1;
+            }
+            else if (_plan != 4 && _secondIn <= 0f)
+            {
+                _secondIn = 2.8f;
+                w.Second = true;
             }
             NoteWeapon(ring);
             return Spice(ring, w);
@@ -167,11 +197,18 @@ namespace Gutrot
 
         void NoteWeapon(Ring ring)
         {
-            if (ring.Hero.Phase != HeroPhase.Active) return;
+            if (ring.Hero.Phase != HeroPhase.Active && ring.Hero.Phase != HeroPhase.Windup) return;
             int bit = 1 << (int)ring.Hero.SwingKind;
-            if ((_mask & bit) != 0) return;
-            _mask |= bit;
-            if (_mask == 7) Debug.Log("PILOT: dungeon weapons rib jaw bell");
+            if ((_mask & bit) == 0)
+            {
+                _mask |= bit;
+                if (_mask == 7) Debug.Log("PILOT: dungeon weapons rib jaw bell");
+            }
+            if (ring.Hero.Move < 0 || ring.Hero.Move > WeaponBook.Run) return;
+            int move = 1 << ring.Hero.Move;
+            if ((_seenMove & move) != 0) return;
+            _seenMove |= move;
+            if (_seenMove == 63) Debug.Log("PILOT: dungeon moves light heavy run tool");
         }
 
         static void AimAt(Ring ring, int foe, ref DungeonWant w)

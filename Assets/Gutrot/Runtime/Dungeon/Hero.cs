@@ -50,12 +50,15 @@ namespace Gutrot
         public float At, Wind, Live, Back, ChargeT, IdleFor, RollLeft, SafeLeft, BufLeft, HoldT, Hurt, NoFall, FallT, Down;
         public float OpenFor, WhiffLeft, HeldPower, Air, ActT;
         public float Stun, DodgeAge = 9f, CounterLeft, HideLeft, BlinkDry, LinkLeft, RunFor, SkidLeft, PlungeFrom;
-        public int HurtWho = -1, HurtSwing = -1;
+        public float FinishLeft;
+        public int HurtWho = -1, HurtSwing = -1, FinishWho = -1;
         public Btn Buf;
         public Gullet Gullet;
         public bool Falling, Dead, Fired, Open, Perfect, Downed, Plunging, ToBlast;
         public WeaponKind LastKind;
+        public bool Warding => SwingKind == WeaponKind.Bell && Move == WeaponBook.Heavy && (Phase == HeroPhase.Windup || Phase == HeroPhase.Active);
         float _airV, _runT, BlinkLeft;
+        bool _runAt;
         Vector2 _skidDir, _turnTo;
 
         public float Feet
@@ -89,6 +92,9 @@ namespace Gutrot
             _airV = 0f;
             ToBlast = false;
             _runT = 0f;
+            _runAt = false;
+            FinishLeft = 0f;
+            FinishWho = -1;
             Act = HeroAct.Idle;
             ActT = 0f;
         }
@@ -123,6 +129,28 @@ namespace Gutrot
             Hurt = Mathf.Max(0f, Hurt - dt);
             NoFall = Mathf.Max(0f, NoFall - dt);
             if (SafeLeft > 0f) SafeLeft -= dt;
+            if (FinishLeft > 0f)
+            {
+                FinishLeft -= dt;
+                SafeLeft = Mathf.Max(SafeLeft, Mathf.Max(0f, FinishLeft));
+                int who = FinishWho;
+                if (who >= 0 && who < ring.FoeN && ring.Foes[who].Live)
+                {
+                    Foe held = ring.Foes[who];
+                    Vector2 to = P - held.P;
+                    float m = to.magnitude;
+                    if (m > 0.05f) held.P += to / m * Mathf.Min(m, 8f * dt);
+                    held.Pinned = true;
+                    held.Gulped = true;
+                    held.Pulled = true;
+                    held.Attacking = false;
+                    held.Mode = FoeMode.Stagger;
+                    ring.Foes[who] = held;
+                }
+                if (FinishLeft <= 0f) ring.CompleteFinish();
+                Pose(dt);
+                return;
+            }
             if (WhiffLeft > 0f) WhiffLeft -= dt;
             if (HideLeft > 0f) HideLeft -= dt;
             if (LinkLeft > 0f) LinkLeft -= dt;
@@ -179,7 +207,7 @@ namespace Gutrot
                 if (Stun > 0f)
                 {
                     if (rollEdge) Remember(Btn.Roll);
-                    if (lightEdge) { Remember(Btn.Light); HoldT = 0f; }
+                    if (lightEdge) { Remember(Btn.Light); HoldT = 0f; _runAt = RunningNow(); }
                     if (secondEdge) Remember(Btn.Second);
                     if (swallowEdge) Remember(Gullet != Gullet.Empty ? Btn.Spit : Btn.Swallow);
                     if (swapEdge) Remember(Btn.Swap);
@@ -228,7 +256,7 @@ namespace Gutrot
             else if (!spat && Phase != HeroPhase.Charge)
             {
                 if (secondEdge) Remember(Btn.Second);
-                if (lightEdge) { Remember(Btn.Light); HoldT = 0f; }
+                if (lightEdge) { Remember(Btn.Light); HoldT = 0f; _runAt = RunningNow(); }
                 if (swapEdge) Remember(Btn.Swap);
                 if (w.Wheel != 0) Remember(Btn.Cycle);
             }
@@ -237,7 +265,7 @@ namespace Gutrot
             {
                 ChargeT += dt;
                 if (!whiff && !swallowWins && rollEdge) StartRoll(ring, wish);
-                else if (!(swallowEdge && Gullet == Gullet.Empty) && !Open && !w.Light) { Begin(ring, PickLight(), ChargeT); started = true; }
+                else if (!(swallowEdge && Gullet == Gullet.Empty) && !Open && !w.Light) { Begin(ring, _runAt ? WeaponBook.Run : PickLight(), ChargeT); started = true; }
                 else if (!(swallowEdge && Gullet == Gullet.Empty) && !Open && ChargeT >= WeaponBook.Hold(Hand)) { Begin(ring, WeaponBook.Heavy, 0f); started = true; }
             }
 
@@ -245,6 +273,11 @@ namespace Gutrot
             if (!started && (Phase == HeroPhase.Windup || Phase == HeroPhase.Active || Phase == HeroPhase.Recover))
             {
                 At += dt;
+                if (SwingKind == WeaponKind.Bell && Move == WeaponBook.Heavy && w.Light && Phase != HeroPhase.Recover)
+                {
+                    float gate = Wind + Live * 0.55f;
+                    if (At > gate) At = gate;
+                }
                 Promote(ring);
             }
             else if (Phase == HeroPhase.Roll)
@@ -332,6 +365,74 @@ namespace Gutrot
             return best;
         }
 
+        public Vector2 March(Vector2 from, Vector2 dir, float dist)
+        {
+            if (dist <= 0f || dir.sqrMagnitude < 1e-6f) return from;
+            dir.Normalize();
+            Vector2 best = from;
+            int n = Feel.LandSteps;
+            float step = dist / n;
+            for (int i = 1; i <= n; i++)
+            {
+                Vector2 raw = from + dir * (step * i);
+                Vector2 p = Yard.Push(raw, Radius, out bool hit, out _);
+                if (hit || (p - raw).sqrMagnitude > 0.0004f) break;
+                if (!Yard.Inside(p.x, p.y) || Yard.Voids(p.x, p.y)) break;
+                if (Yard.Drops(best, p) || Yard.Swallows(best, p)) break;
+                best = p;
+            }
+            return best;
+        }
+
+        bool RunningNow() => V.sqrMagnitude >= Top * Top * Feel.RunSpeed * Feel.RunSpeed || RunFor >= SprintTime;
+
+        public void StartFinish(int who)
+        {
+            FinishWho = who;
+            FinishLeft = Feel.FinishTime;
+            Phase = HeroPhase.Idle;
+            Move = -1;
+            Fired = true;
+            Open = false;
+            WhiffLeft = 0f;
+            Plunging = false;
+            Buf = Btn.None;
+            BufLeft = 0f;
+            SkidLeft = 0f;
+            ToBlast = false;
+            V *= 0.2f;
+            SafeLeft = Feel.FinishTime;
+            Act = HeroAct.Finish;
+            ActT = 0f;
+        }
+
+        void BendAndStep(Ring ring, Swing s)
+        {
+            float reach = s.Reach > 0.3f ? s.Reach : 2.4f;
+            int who = -1;
+            float best = reach;
+            for (int i = 0; i < ring.FoeN; i++)
+            {
+                if (!ring.Foes[i].Live) continue;
+                float d = (ring.Foes[i].P - P).magnitude;
+                if (d < best) { best = d; who = i; }
+            }
+            if (who >= 0)
+            {
+                Vector2 to = ring.Foes[who].P - P;
+                if (to.sqrMagnitude > 1e-6f)
+                {
+                    float ang = Mathf.Clamp(Vector2.SignedAngle(Face, to), -Feel.AimBend, Feel.AimBend);
+                    float rad = ang * Mathf.Deg2Rad;
+                    float c = Mathf.Cos(rad), sn = Mathf.Sin(rad);
+                    Face = new Vector2(Face.x * c - Face.y * sn, Face.x * sn + Face.y * c);
+                    if (Face.sqrMagnitude > 1e-6f) Face.Normalize();
+                    Aim = Face;
+                }
+            }
+            P = March(P, Face, Mathf.Clamp(s.Step, Feel.StepMin, Feel.StepMax));
+        }
+
         void Hole(Ring ring, DungeonWant w, bool swallowEdge, bool spat, HeroPhase began, float dt)
         {
             if (spat || Falling || Dead || Gullet != Gullet.Empty || Phase == HeroPhase.Roll)
@@ -366,9 +467,9 @@ namespace Gutrot
         {
             if (BufLeft <= 0f || Buf == Btn.None || Buf == Btn.Swallow || Buf == Btn.Spit) return false;
             if (Buf == Btn.Roll) { StartRoll(ring, wish); return false; }
-            if (Buf == Btn.Second) { Begin(ring, WeaponBook.Second, 0f); return true; }
+            if (Buf == Btn.Second) { if (ring.TryFinish()) return true; Begin(ring, WeaponBook.Second, 0f); return true; }
             if (Buf == Btn.Heavy) { Begin(ring, WeaponBook.Heavy, 0f); return true; }
-            if (Buf == Btn.Light) { Begin(ring, PickLight(), 0f); return true; }
+            if (Buf == Btn.Light) { Begin(ring, _runAt ? WeaponBook.Run : PickLight(), 0f); return true; }
             if (Buf == Btn.Swap) { Toggle(); Buf = Btn.None; return false; }
             Cycle(1);
             Buf = Btn.None;
@@ -380,12 +481,13 @@ namespace Gutrot
             Vector2 wish = Yard.FromScreen(Vector2.ClampMagnitude(w.Move, 1f));
             if (Buf == Btn.Swallow || Buf == Btn.Spit) return false;
             if (Buf != Btn.None && BufLeft > 0f) return Release(ring, wish);
-            if (secondEdge) { Begin(ring, WeaponBook.Second, 0f); return true; }
+            if (secondEdge) { if (ring.TryFinish()) return true; Begin(ring, WeaponBook.Second, 0f); return true; }
             if (swapEdge) { Toggle(); return false; }
             if (w.Wheel != 0) { Cycle(w.Wheel); return false; }
             if (lightEdge)
             {
                 if (Air > 0.001f) { StartPlunge(ring); return true; }
+                _runAt = RunningNow();
                 Phase = HeroPhase.Charge;
                 ChargeT = 0f;
                 HoldT = 0f;
@@ -415,7 +517,9 @@ namespace Gutrot
             }
             if (Air > 0.001f) { StartPlunge(ring); return; }
             Face = Aim;
+            _runAt = false;
             Swing s = WeaponBook.Get(Hand, move);
+            BendAndStep(ring, s);
             SwingKind = Hand;
             Move = move;
             if (move <= 2) { LastMove = move; LastKind = Hand; Chain = move; }
@@ -621,6 +725,7 @@ namespace Gutrot
             HeroAct act;
             float t;
             if (Dead) { act = HeroAct.Death; t = Mathf.Clamp01(Down / DeathTime); }
+            else if (FinishLeft > 0f) { act = HeroAct.Finish; t = Mathf.Clamp01(1f - FinishLeft / Feel.FinishTime); }
             else if (Plunging) { act = HeroAct.Plunge; t = PlungeFrom > 0.001f ? Mathf.Clamp01(1f - Air / PlungeFrom) : 1f; }
             else if (Downed && Stun > RiseBeat) { act = HeroAct.Down; t = Mathf.Clamp01(1f - Stun / DownTime); }
             else if (Downed && Stun > 0f) { act = HeroAct.Rise; t = Mathf.Clamp01(1f - Stun / RiseBeat); }

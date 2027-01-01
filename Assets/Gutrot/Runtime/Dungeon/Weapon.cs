@@ -4,10 +4,13 @@ namespace Gutrot
 {
     public enum WeaponKind : byte { Rib, Jaw, Bell }
 
+    public enum SwingShape : byte { Arc, Shock, Pull, Yank, Bite, Clamp, Whirl, BellThrow, Slide, Upper, Halt, Grapple }
+
     public struct Swing
     {
-        public float Wind, Live, Back, Reach, Arc, Push, Freeze;
+        public float Wind, Live, Back, Reach, Arc, Push, Freeze, Step;
         public int Hurt;
+        public SwingShape Shape;
     }
 
     public struct Spore
@@ -18,44 +21,47 @@ namespace Gutrot
         public float Age;
     }
 
-    /// <summary>The three weapons, as numbers. Rib is quick, jaw is slow, the bell barely hits until it rings twice.</summary>
+    /// <summary>Jaw is slow and huge, the rib is long and clean, the bell keeps a beat.</summary>
     public static class WeaponBook
     {
-        public const int Heavy = 3, Second = 4;
+        public const int Heavy = 3, Second = 4, Run = 5;
 
         static readonly Swing[] Ribs =
         {
-            S(Feel.Rib1Wind, Feel.Rib1Live, Feel.Rib1Back, Feel.Rib1Reach, Feel.Rib1Arc, Feel.Rib1Push, Feel.Rib1Freeze, Feel.Rib1Hurt),
-            S(Feel.Rib2Wind, Feel.Rib2Live, Feel.Rib2Back, Feel.Rib2Reach, Feel.Rib2Arc, Feel.Rib2Push, Feel.Rib2Freeze, Feel.Rib2Hurt),
-            S(Feel.Rib3Wind, Feel.Rib3Live, Feel.Rib3Back, Feel.Rib3Reach, Feel.Rib3Arc, Feel.Rib3Push, Feel.Rib3Freeze, Feel.Rib3Hurt),
-            S(Feel.RibHeavyWind, Feel.RibHeavyLive, Feel.RibHeavyBack, Feel.RibHeavyReach, Feel.RibHeavyArc, Feel.RibHeavyPush, Feel.RibHeavyFreeze, Feel.RibHeavyHurt),
-            S(Feel.RibSecondWind, Feel.RibSecondLive, Feel.RibSecondBack, Feel.RibSecondReach, Feel.RibSecondArc, Feel.RibSecondPush, Feel.RibSecondFreeze, Feel.RibSecondHurt),
+            S(Feel.Rib1Wind, Feel.Rib1Live, Feel.Rib1Back, Feel.Rib1Reach, Feel.Rib1Arc, Feel.Rib1Push, Feel.Rib1Freeze, Feel.Rib1Hurt, Feel.Rib1Step, SwingShape.Arc),
+            S(Feel.Rib2Wind, Feel.Rib2Live, Feel.Rib2Back, Feel.Rib2Reach, Feel.Rib2Arc, Feel.Rib2Push, Feel.Rib2Freeze, Feel.Rib2Hurt, Feel.Rib2Step, SwingShape.Arc),
+            S(Feel.Rib3Wind, Feel.Rib3Live, Feel.Rib3Back, Feel.Rib3Reach, Feel.Rib3Arc, Feel.Rib3Push, Feel.Rib3Freeze, Feel.Rib3Hurt, Feel.Rib3Step, SwingShape.Pull),
+            S(Feel.RibHeavyWind, Feel.RibHeavyLive, Feel.RibHeavyBack, Feel.RibHeavyReach, Feel.RibHeavyArc, Feel.RibHeavyPush, Feel.RibHeavyFreeze, Feel.RibHeavyHurt, Feel.RibHeavyStep, SwingShape.Yank),
+            S(Feel.RibSecondWind, Feel.RibSecondLive, Feel.RibSecondBack, Feel.RibSecondReach, Feel.RibSecondArc, Feel.RibSecondPush, Feel.RibSecondFreeze, Feel.RibSecondHurt, Feel.RibSecondStep, SwingShape.Grapple),
+            S(Feel.RibRunWind, Feel.RibRunLive, Feel.RibRunBack, Feel.RibRunReach, Feel.RibRunArc, Feel.RibRunPush, Feel.RibRunFreeze, Feel.RibRunHurt, Feel.RibRunStep, SwingShape.Slide),
         };
         static readonly Swing[] Jaws =
         {
-            S(Feel.Jaw1Wind, Feel.Jaw1Live, Feel.Jaw1Back, Feel.Jaw1Reach, Feel.Jaw1Arc, Feel.Jaw1Push, Feel.Jaw1Freeze, Feel.Jaw1Hurt),
-            S(Feel.Jaw2Wind, Feel.Jaw2Live, Feel.Jaw2Back, Feel.Jaw2Reach, Feel.Jaw2Arc, Feel.Jaw2Push, Feel.Jaw2Freeze, Feel.Jaw2Hurt),
-            S(Feel.Jaw3Wind, Feel.Jaw3Live, Feel.Jaw3Back, Feel.Jaw3Reach, Feel.Jaw3Arc, Feel.Jaw3Push, Feel.Jaw3Freeze, Feel.Jaw3Hurt),
-            S(Feel.JawHeavyWind, Feel.JawHeavyLive, Feel.JawHeavyBack, Feel.JawHeavyReach, Feel.JawHeavyArc, Feel.JawHeavyPush, Feel.JawHeavyFreeze, Feel.JawHeavyHurt),
-            S(Feel.JawSecondWind, Feel.JawSecondLive, Feel.JawSecondBack, Feel.JawSecondReach, Feel.JawSecondArc, Feel.JawSecondPush, Feel.JawSecondFreeze, Feel.JawSecondHurt),
+            S(Feel.Jaw1Wind, Feel.Jaw1Live, Feel.Jaw1Back, Feel.Jaw1Reach, Feel.Jaw1Arc, Feel.Jaw1Push, Feel.Jaw1Freeze, Feel.Jaw1Hurt, Feel.Jaw1Step, SwingShape.Arc),
+            S(Feel.Jaw2Wind, Feel.Jaw2Live, Feel.Jaw2Back, Feel.Jaw2Reach, Feel.Jaw2Arc, Feel.Jaw2Push, Feel.Jaw2Freeze, Feel.Jaw2Hurt, Feel.Jaw2Step, SwingShape.Arc),
+            S(Feel.Jaw3Wind, Feel.Jaw3Live, Feel.Jaw3Back, Feel.Jaw3Reach, Feel.Jaw3Arc, Feel.Jaw3Push, Feel.Jaw3Freeze, Feel.Jaw3Hurt, Feel.Jaw3Step, SwingShape.Shock),
+            S(Feel.JawHeavyWind, Feel.JawHeavyLive, Feel.JawHeavyBack, Feel.JawHeavyReach, Feel.JawHeavyArc, Feel.JawHeavyPush, Feel.JawHeavyFreeze, Feel.JawHeavyHurt, Feel.JawHeavyStep, SwingShape.Bite),
+            S(Feel.JawSecondWind, Feel.JawSecondLive, Feel.JawSecondBack, Feel.JawSecondReach, Feel.JawSecondArc, Feel.JawSecondPush, Feel.JawSecondFreeze, Feel.JawSecondHurt, Feel.JawSecondStep, SwingShape.Clamp),
+            S(Feel.JawRunWind, Feel.JawRunLive, Feel.JawRunBack, Feel.JawRunReach, Feel.JawRunArc, Feel.JawRunPush, Feel.JawRunFreeze, Feel.JawRunHurt, Feel.JawRunStep, SwingShape.Upper),
         };
         static readonly Swing[] Bells =
         {
-            S(Feel.Bell1Wind, Feel.Bell1Live, Feel.Bell1Back, Feel.Bell1Reach, Feel.Bell1Arc, Feel.Bell1Push, Feel.Bell1Freeze, Feel.Bell1Hurt),
-            S(Feel.Bell2Wind, Feel.Bell2Live, Feel.Bell2Back, Feel.Bell2Reach, Feel.Bell2Arc, Feel.Bell2Push, Feel.Bell2Freeze, Feel.Bell2Hurt),
-            S(Feel.Bell3Wind, Feel.Bell3Live, Feel.Bell3Back, Feel.Bell3Reach, Feel.Bell3Arc, Feel.Bell3Push, Feel.Bell3Freeze, Feel.Bell3Hurt),
-            S(Feel.BellHeavyWind, Feel.BellHeavyLive, Feel.BellHeavyBack, Feel.BellHeavyReach, Feel.BellHeavyArc, Feel.BellHeavyPush, Feel.BellHeavyFreeze, Feel.BellHeavyHurt),
-            S(Feel.BellSecondWind, Feel.BellSecondLive, Feel.BellSecondBack, Feel.BellSecondReach, Feel.BellSecondArc, Feel.BellSecondPush, Feel.BellSecondFreeze, Feel.BellSecondHurt),
+            S(Feel.Bell1Wind, Feel.Bell1Live, Feel.Bell1Back, Feel.Bell1Reach, Feel.Bell1Arc, Feel.Bell1Push, Feel.Bell1Freeze, Feel.Bell1Hurt, Feel.Bell1Step, SwingShape.Arc),
+            S(Feel.Bell2Wind, Feel.Bell2Live, Feel.Bell2Back, Feel.Bell2Reach, Feel.Bell2Arc, Feel.Bell2Push, Feel.Bell2Freeze, Feel.Bell2Hurt, Feel.Bell2Step, SwingShape.Arc),
+            S(Feel.Bell3Wind, Feel.Bell3Live, Feel.Bell3Back, Feel.Bell3Reach, Feel.Bell3Arc, Feel.Bell3Push, Feel.Bell3Freeze, Feel.Bell3Hurt, Feel.Bell3Step, SwingShape.Arc),
+            S(Feel.BellHeavyWind, Feel.BellHeavyLive, Feel.BellHeavyBack, Feel.BellHeavyReach, Feel.BellHeavyArc, Feel.BellHeavyPush, Feel.BellHeavyFreeze, Feel.BellHeavyHurt, Feel.BellHeavyStep, SwingShape.Whirl),
+            S(Feel.BellSecondWind, Feel.BellSecondLive, Feel.BellSecondBack, Feel.BellSecondReach, Feel.BellSecondArc, Feel.BellSecondPush, Feel.BellSecondFreeze, Feel.BellSecondHurt, Feel.BellSecondStep, SwingShape.Halt),
+            S(Feel.BellRunWind, Feel.BellRunLive, Feel.BellRunBack, Feel.BellRunReach, Feel.BellRunArc, Feel.BellRunPush, Feel.BellRunFreeze, Feel.BellRunHurt, Feel.BellRunStep, SwingShape.BellThrow),
         };
 
-        static Swing S(float wind, float live, float back, float reach, float arc, float push, float freeze, int hurt) =>
-            new Swing { Wind = wind, Live = live, Back = back, Reach = reach, Arc = arc, Push = push, Freeze = freeze, Hurt = hurt };
+        static Swing S(float wind, float live, float back, float reach, float arc, float push, float freeze, int hurt, float step, SwingShape shape) =>
+            new Swing { Wind = wind, Live = live, Back = back, Reach = reach, Arc = arc, Push = push, Freeze = freeze, Hurt = hurt, Step = step, Shape = shape };
 
         public static Swing Get(WeaponKind kind, int move)
         {
             Swing[] table = kind == WeaponKind.Jaw ? Jaws : kind == WeaponKind.Bell ? Bells : Ribs;
             if (move < 0) move = 0;
-            if (move > Second) move = Second;
+            if (move > Run) move = Run;
             return table[move];
         }
 
@@ -73,12 +79,13 @@ namespace Gutrot
     /// <summary>Throws the rib. It bites a wall, a ring or a body, then pulls the heavier one.</summary>
     public static class RibHook
     {
-        public static void Throw(Ring ring)
+        public static void Throw(Ring ring, bool yank)
         {
             Vector2 face = ring.Hero.Face.sqrMagnitude > 1e-4f ? ring.Hero.Face.normalized : Vector2.up;
             ring.HookOn = true;
             ring.HookPull = false;
             ring.HookSmall = false;
+            ring.HookYank = yank;
             ring.HookWho = -1;
             ring.HookP = ring.Hero.P + face * 0.4f;
             ring.HookV = face * Feel.HookSpeed;
@@ -102,17 +109,21 @@ namespace Gutrot
                 Vector2 to = ring.Hero.P - f.P;
                 float m = to.magnitude;
                 if (m < Feel.HookGrab) { ring.HookOn = false; return; }
-                f.P += to / m * Feel.HookPull * dt;
+                f.P = Tow(f.P, to, Feel.HookPull * dt, f.Radius);
                 f.Stun = 0.12f;
-                f.P = Yard.Push(f.P, f.Radius, out _, out _);
+                f.Pulled = true;
+                f.PullT = 0.2f;
                 ring.Foes[ring.HookWho] = f;
+                ring.HookP = f.P;
             }
             else
             {
+                if (ring.HookWho >= 0 && ring.HookWho < ring.FoeN && ring.Foes[ring.HookWho].Live)
+                    ring.HookP = ring.Foes[ring.HookWho].P;
                 Vector2 to = ring.HookP - ring.Hero.P;
                 float m = to.magnitude;
                 if (m < Feel.HookHome) { ring.HookOn = false; return; }
-                ring.Hero.P += to / m * Feel.HookPull * dt;
+                ring.Hero.P = ring.Hero.March(ring.Hero.P, to, Feel.HookPull * dt);
                 ring.Hero.V = to / m * 10f;
             }
             if (ring.HookAge > Feel.HookMax) ring.HookOn = false;
@@ -137,18 +148,50 @@ namespace Gutrot
             }
             if (who >= 0)
             {
-                bool small = ring.Foes[who].Kind == FoeKind.Nurse;
-                Stick(ring, small, who);
-                return true;
+                bool nurse = ring.Foes[who].Kind == FoeKind.Nurse;
+                if (ring.HookYank)
+                {
+                    Vector2 back = ring.Hero.P - ring.Foes[who].P;
+                    if (back.sqrMagnitude < 1e-4f) back = -ring.Hero.Face;
+                    Swing heavy = WeaponBook.Get(WeaponKind.Rib, WeaponBook.Heavy);
+                    ring.HurtFoe(who, back, heavy.Push, heavy.Hurt, heavy.Freeze, true);
+                    Stick(ring, true, who);
+                    return true;
+                }
+                if (!nurse)
+                {
+                    Stick(ring, false, who);
+                    return true;
+                }
             }
             Vector2 clamped = Yard.Push(ring.HookP, Feel.HookWall, out bool hit, out _);
             if (hit || !Yard.Inside(ring.HookP.x, ring.HookP.y))
             {
+                if (ring.HookYank) { ring.HookOn = false; return true; }
                 ring.HookP = clamped;
                 Stick(ring, false, -1);
                 return true;
             }
             return false;
+        }
+
+        static Vector2 Tow(Vector2 from, Vector2 dir, float dist, float radius)
+        {
+            if (dist <= 0f || dir.sqrMagnitude < 1e-6f) return from;
+            dir.Normalize();
+            Vector2 best = from;
+            const int n = Feel.LandSteps;
+            float step = dist / n;
+            for (int i = 1; i <= n; i++)
+            {
+                Vector2 raw = from + dir * (step * i);
+                Vector2 p = Yard.Push(raw, radius, out bool hit, out _);
+                if (hit || (p - raw).sqrMagnitude > 0.0004f) break;
+                if (!Yard.Inside(p.x, p.y) || Yard.Voids(p.x, p.y)) break;
+                if (Yard.Drops(best, p) || Yard.Swallows(best, p)) break;
+                best = p;
+            }
+            return best;
         }
 
         static void Stick(Ring ring, bool small, int who)
@@ -166,6 +209,7 @@ namespace Gutrot
     {
         public static void Tick(Ring ring, float dt)
         {
+            ClampTick(ring, dt);
             if (ring.JawWho >= 0)
             {
                 ring.JawT -= dt;
@@ -175,6 +219,8 @@ namespace Gutrot
                     Foe f = ring.Foes[who];
                     f.Stun = 0.15f;
                     f.Mode = FoeMode.Stagger;
+                    f.Pulled = true;
+                    f.PullT = 0.2f;
                     Vector2 pull = ring.Hero.P - f.P;
                     if (pull.sqrMagnitude > 0.04f) f.P += pull.normalized * Feel.JawPull * dt;
                     ring.Foes[who] = f;
@@ -227,6 +273,95 @@ namespace Gutrot
             ring.JawWho = who;
             ring.JawT = Feel.JawGrabTime;
             ring.Hero.V *= 0.2f;
+        }
+
+        public static void Clamp(Ring ring)
+        {
+            Vector2 face = ring.Hero.Face.sqrMagnitude > 1e-4f ? ring.Hero.Face.normalized : Vector2.up;
+            ring.ClampOn = true;
+            ring.ClampP = ring.Hero.March(ring.Hero.P, face, Feel.ClampDist);
+        }
+
+        public static void ClampTick(Ring ring, float dt)
+        {
+            if (!ring.ClampOn) return;
+            HeroPhase phase = ring.Hero.Phase;
+            if (phase != HeroPhase.Windup && phase != HeroPhase.Active && phase != HeroPhase.Recover)
+            {
+                ring.ClampOn = false;
+                return;
+            }
+            Vector2 to = ring.ClampP - ring.Hero.P;
+            float m = to.magnitude;
+            if (m < 0.18f) { ring.ClampOn = false; return; }
+            ring.Hero.P = ring.Hero.March(ring.Hero.P, to, Feel.HookPull * dt);
+            ring.Hero.V = to / m * 10f;
+        }
+    }
+
+    /// <summary>The bell on its chain. A beat while it is in hand, a thrown bell, and one ring that stops the room.</summary>
+    public static class BoneBell
+    {
+        public static void Throw(Ring ring)
+        {
+            Vector2 face = ring.Hero.Face.sqrMagnitude > 1e-4f ? ring.Hero.Face.normalized : Vector2.up;
+            ring.BellOn = true;
+            ring.BellMask = 0;
+            ring.BellAge = 0f;
+            ring.BellP = ring.Hero.P + face * 0.55f;
+            ring.BellV = face * 14f;
+        }
+
+        public static void Halt(Ring ring)
+        {
+            Vector2 p = ring.Hero.P;
+            float r2 = Feel.HaltRadius * Feel.HaltRadius;
+            for (int i = 0; i < ring.FoeN; i++)
+            {
+                if (!ring.Foes[i].Live) continue;
+                if ((ring.Foes[i].P - p).sqrMagnitude > r2) continue;
+                Foe f = ring.Foes[i];
+                f.Stun = Mathf.Max(f.Stun, Feel.HaltTime);
+                f.Mode = FoeMode.Stagger;
+                f.Attacking = false;
+                f.Squash = 1f;
+                ring.Foes[i] = f;
+            }
+            ring.RingPulse = 1f;
+            ring.Say(Note.Spore, -1, p, ring.Hero.Face, 0f, 0f);
+        }
+
+        public static void Tick(Ring ring, float dt)
+        {
+            if (!ring.BellOn) return;
+            ring.BellAge += dt;
+            Vector2 next = ring.BellP + ring.BellV * dt;
+            if (!Yard.Inside(next.x, next.y) || Yard.Voids(next.x, next.y))
+            {
+                ring.BellOn = false;
+                return;
+            }
+            ring.BellP = next;
+            Swing s = WeaponBook.Get(WeaponKind.Bell, WeaponBook.Run);
+            for (int i = 0; i < ring.FoeN; i++)
+            {
+                if (!ring.Foes[i].Live || (ring.BellMask & (1 << i)) != 0) continue;
+                float need = ring.Foes[i].Radius + 0.35f;
+                if ((ring.Foes[i].P - ring.BellP).sqrMagnitude > need * need) continue;
+                ring.BellMask |= 1 << i;
+                Vector2 d = ring.Foes[i].P - ring.BellP;
+                Vector2 dir = d.sqrMagnitude > 1e-4f ? d : ring.BellV;
+                ring.HurtFoe(i, dir, s.Push, s.Hurt, s.Freeze, true);
+            }
+            HeroPhase phase = ring.Hero.Phase;
+            bool follow = phase == HeroPhase.Windup || phase == HeroPhase.Active || phase == HeroPhase.Recover;
+            Vector2 to = ring.BellP - ring.Hero.P;
+            if (follow && to.sqrMagnitude > 0.2f)
+            {
+                ring.Hero.P = ring.Hero.March(ring.Hero.P, to, 11f * dt);
+                ring.Hero.V = to.normalized * 8f;
+            }
+            if (ring.BellAge > 0.45f) ring.BellOn = false;
         }
     }
 

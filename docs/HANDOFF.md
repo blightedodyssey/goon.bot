@@ -1,15 +1,16 @@
-# Handoff, January 1, evening
+# Handoff, January 1, 15:10
 
 For whoever picks this up with no memory of it. The goal, calendar and rules are in `BOARD.md`. The story is the owner's own and is not in this public repo: on the work computer it is the folder `gutrot-story/canon` beside this one. It outranks everything.
 
 ## Where it stands
 - The dungeon is the game. A man with white hair and a violet petal cloak (the orb reborn) explores what the orb swallowed. Five dungeons: Tooth, Drop, Rib, Lamp, the one who raised you. Each has a boss.
 - Rooms are paintings laid back onto plain 3D blocks. This works and runs at 60 fps.
-- One arena with three weapons and three foes runs: `tools/play.sh` starts the newest dungeon snapshot.
+- `tools/play.sh grey` starts the grey test room, `tools/play.sh` the painted arena: sprint, dodges, petal blink, guards, three weapons with their own moves, and his 26 painted moves. Newest snapshot: `dungeon-8-frames`.
+- No sound at all until the owner says so. Music tests live outside this repo.
 - Everything outside the dungeon (meadow, growth, hunger, prelude, ending) is from before, works, and waits for the story.
 
 ## Bottleneck
-How the fight feels. Slice D1 in `BOARD.md` has its movie test and yes/no sheet. Only the owner can say if it is fun.
+Gate 1 in `BOARD.md`: the owner plays the grey room for ten minutes and answers five questions. Any no is fixed before phase 2.
 
 ## Next slices, in this order
 1. D1: swallow an attack, spit it back. Brief: `gutrot-deepseek/notes/3-feel.md`.

@@ -28,7 +28,10 @@ namespace Gutrot
         GUIStyle _gui;
         bool _helpOn, _grey, _cardsOn;
         Transform _cardsRoot;
-        float _age;
+        float _age, _showClock;
+        bool _showMoves;
+        int _showSlot = -1;
+        string _showLabel = "";
         const string HelpLine = "Hold right mouse to swallow, again to spit. Swallow and dodge blasts down. Space dodges, twice blinks. Attack in the air plunges.";
         const string GreyLine = "F1 boxes/cards  F2 roller  F3 nurse  F4 hinge  F5 clear  F6 camera  R restart.  Right mouse swallows, Space dodges.";
 
@@ -44,6 +47,7 @@ namespace Gutrot
             if (seed == 0) seed = 1;
             _pilotFor = DungeonHands.Arg("-pilot", 0f);
             _grey = DungeonHands.Text("-dungeon") == "grey";
+            _showMoves = DungeonHands.Text("-show") == "moves";
             Yard.Use(_grey ? YardLayout.Grey : YardLayout.Arena);
             var camGo = new GameObject("Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
@@ -56,8 +60,7 @@ namespace Gutrot
             Shader.SetGlobalFloat("_GutWaterY", Yard.PoolY + 0.14f * Mathf.Sin(DungeonEye.Pitch * Mathf.Deg2Rad));
             Fx.Build(transform);
             Fx.EnterDungeon();
-            Sfx.Build(transform);
-            _ring = new Ring(seed, !_grey);
+            _ring = new Ring(seed, !_grey && !_showMoves);
             if (_grey)
             {
                 Grey.Start(_ring);
@@ -101,7 +104,7 @@ namespace Gutrot
                 _readout.Bind(_ring, _eye);
             }
             HelpBuild();
-            if (_pilotFor > 0f)
+            if (_pilotFor > 0f && !_showMoves)
             {
                 QualitySettings.vSyncCount = 0;
                 _bot = new DungeonPilot();
@@ -129,11 +132,20 @@ namespace Gutrot
         {
             _real = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             _age += _real;
-            HelpTick();
             _msSum += _real * 1000f;
             _frames++;
-            DungeonWant want = _bot != null ? _bot.Think(_ring, _real) : DungeonHands.Read(_eye.Cam, _ring.Hero.P, _ring.Hero.Feet);
             Keyboard key = Keyboard.current;
+            if (_showMoves)
+            {
+                _ring.Tick(default(DungeonWant), _real);
+                _hero.Sync(_ring, _real, _ring.Scaled);
+                _foes.Sync(_ring, _real, _ring.Scaled);
+                ShowTick();
+                if (key != null && key.f10Key.wasPressedThisFrame) Application.Quit();
+                return;
+            }
+            HelpTick();
+            DungeonWant want = _bot != null ? _bot.Think(_ring, _real) : DungeonHands.Read(_eye.Cam, _ring.Hero.P, _ring.Hero.Feet);
             if (_grey && key != null) GreyKeys(key);
             _ring.Tick(want, _real);
             if (!_grey || _cardsOn)
@@ -147,6 +159,37 @@ namespace Gutrot
             Feel();
             if (_bot != null) _bot.Log(_ring, (float)(_msSum / Mathf.Max(1, _frames)), _pilotFor);
             if (key != null && key.f10Key.wasPressedThisFrame) Application.Quit();
+        }
+
+        void ShowTick()
+        {
+            _showClock += _real;
+            int moves = HeroView.Moves.Length;
+            int total = moves * 2;
+            if (_showClock >= total * 0.8f)
+            {
+                Debug.Log("SHOW: done");
+                Debug.Log("PILOT: done");
+                Application.Quit();
+                return;
+            }
+            int slot = (int)(_showClock / 0.8f);
+            if (slot < 0) slot = 0;
+            if (slot >= total) slot = total - 1;
+            int moveIndex = slot / 2;
+            int face = slot % 2;
+            float within = _showClock - slot * 0.8f;
+            if (within < 0f) within = 0f;
+            if (within > 0.799f) within = 0.799f;
+            int frame = Mathf.Min(HeroView.MoveFrames - 1, (int)(within / 0.8f * HeroView.MoveFrames));
+            string move = HeroView.Moves[moveIndex];
+            _showLabel = move;
+            _hero.ShowMove(move, face, frame);
+            if (slot != _showSlot)
+            {
+                _showSlot = slot;
+                Debug.Log("SHOW: " + move + " " + (face == 0 ? "front" : "back"));
+            }
         }
 
         void LateUpdate()
@@ -235,6 +278,16 @@ namespace Gutrot
 
         void OnGUI()
         {
+            if (_showMoves)
+            {
+                if (_gui == null)
+                {
+                    _gui = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontSize = 22 };
+                    _gui.normal.textColor = Look.Butter;
+                }
+                GUI.Label(new Rect(0f, 12f, Screen.width, 40f), _showLabel, _gui);
+                return;
+            }
             if (_help != null || _age > 20f) return;
             if (_gui == null)
             {
@@ -258,20 +311,17 @@ namespace Gutrot
                     _eye.Kick(n.Dir, n.Stop);
                     Fx.Puff(At(n), Ink(n.Who), 9, 0.09f, 2.4f);
                     Fx.Puff(At(n), Ink(n.Who), 4, 0.06f, 1.6f);
-                    Sfx.Chomp(0.45f);
                 }
                 else if (n.What == Note.Hero)
                 {
                     _hero.Flash();
                     _eye.Kick(n.Dir, 0.08f);
                     Fx.Puff(At(n), Look.Flesh, 8, 0.08f, 2f);
-                    Sfx.Bump(0.5f, 6f);
                 }
-                else if (n.What == Note.Tell) TellSound(n.Who);
-                else if (n.What == Note.Fall) Sfx.Spit(0.4f);
+                else if (n.What == Note.Tell) { }
+                else if (n.What == Note.Fall) { }
                 else if (n.What == Note.Die)
                 {
-                    Sfx.Snarl();
                     if (quiet && !bowed)
                     {
                         bowed = true;
@@ -283,39 +333,23 @@ namespace Gutrot
                 }
                 else if (n.What == Note.Swallow)
                 {
-                    if (n.Who < 0) Sfx.Open(0.55f);
-                    else Sfx.Gulp(0.62f, n.Push);
                     Fx.Puff(At(n), Look.Honey, n.Who < 0 ? 4 : 9, 0.08f, n.Push >= 2f ? 2.4f : 1.5f);
                     if (n.Push >= 2f) _eye.Kick(n.Dir, 0.12f);
                 }
                 else if (n.What == Note.Spit)
                 {
-                    Sfx.Spit(n.Who > 0 ? 0.85f : 0.55f);
                     _eye.Kick(n.Dir, n.Who > 0 ? 0.16f : 0.08f);
                     Fx.Puff(At(n), Look.Honey, 7, 0.08f, 2.2f);
                 }
-                else if (n.What == Note.Bounce) Sfx.Bump(0.35f, 4f);
-                else if (n.What == Note.Hook) Sfx.Tonk(0.4f);
-                else if (n.What == Note.Spore) { Sfx.Pop(0.25f); Fx.Puff(At(n), Look.Plum, 6, 0.07f, 1.8f); }
-                else if (n.What == Note.Heal) { Sfx.Bell(1); Fx.Puff(At(n), Look.Mint, 5, 0.06f, 1.2f); }
-                else if (n.What == Note.Roll) Sfx.Pop(0.18f);
+                else if (n.What == Note.Spore) Fx.Puff(At(n), Look.Plum, 6, 0.07f, 1.8f);
+                else if (n.What == Note.Heal) Fx.Puff(At(n), Look.Mint, 5, 0.06f, 1.2f);
                 else if (n.What == Note.Win)
                 {
-                    Sfx.Sting();
                     Vector3 at = new Vector3(_ring.Hero.P.x, _ring.Hero.Feet + 0.9f, _ring.Hero.P.y);
                     Fx.Puff(at, Look.Honey, 20, 0.12f, 3.2f);
                     Fx.Puff(at, Color.white, 8, 0.08f, 2f);
                 }
             }
-        }
-
-        void TellSound(int who)
-        {
-            if (who < 0 || who >= _ring.FoeN) { Sfx.Tick(0.4f); return; }
-            FoeKind kind = _ring.Foes[who].Kind;
-            if (kind == FoeKind.Nurse) Sfx.Pop(0.3f);
-            else if (kind == FoeKind.Roller) Sfx.Tonk(0.55f);
-            else Sfx.Tick(0.8f);
         }
 
         Color Ink(int who)

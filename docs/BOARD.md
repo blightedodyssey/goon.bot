@@ -1,7 +1,7 @@
 # Bottleneck board
 
-**The one thing limiting us now:** moving and fighting in an empty grey room does not feel tight yet (phase 1).
-**So the next effort goes to:** his body, the grey test room, three weapons, his painted moves. Nothing else gets ahead of it.
+**The one thing limiting us now:** the owner's ten minutes in the grey room (gate 1). Everything for it is built.
+**So the next effort goes to:** whatever they answer with a no. Meanwhile phase 2 is prepared: five more rooms of Tooth stand as grey models.
 
 ## The goal
 A finished game of 1 to 3 hours that is never the same twice and worth playing again after the ending. Every feature answers three questions: does it help finish the game, does it look like the paintings, does it make the next run different?

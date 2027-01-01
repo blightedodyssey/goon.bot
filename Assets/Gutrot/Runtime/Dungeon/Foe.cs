@@ -12,9 +12,16 @@ namespace Gutrot
         public FoeMode Mode;
         public Vector2 P, V, Face, Snap, Goal;
         public int Parts, Max, HitId, Bounces;
-        public float Radius, Stun, Wait, ModeT, TellDur, Threat, HealIn, Turned, Enter, Squash, Slow;
+        public float Radius, Stun, Down, Wait, ModeT, TellDur, Threat, HealIn, Turned, Enter, Squash, Slow, PullT;
         public int Swing;
-        public bool Live, Attacking, Open, Wet, Goaling, Pinned, Bite, Immortal;
+        public bool Live, Attacking, Open, Wet, Goaling, Pinned, Pulled, Gulped, Bite, Immortal;
+
+        public static bool Ripe(Foe f)
+        {
+            if (!f.Live || f.Immortal || f.Max <= 0) return false;
+            if (f.Stun > 0f || f.Down > 0f) return true;
+            return f.Parts / (float)f.Max <= Feel.LowLife;
+        }
 
         public static bool IsDummy(FoeKind kind) =>
             kind == FoeKind.DummyStill || kind == FoeKind.DummyStrike || kind == FoeKind.DummyWalk;
@@ -99,10 +106,14 @@ namespace Gutrot
             f.Wait = Mathf.Max(0f, f.Wait - dt);
             Vector2 prev = f.P;
 
-            if (f.Stun > 0f)
+            if (f.PullT > 0f) f.PullT = Mathf.Max(0f, f.PullT - dt);
+            f.Pulled = f.Pinned || f.Gulped || f.PullT > 0f;
+            if (f.Down > 0f) f.Down = Mathf.Max(0f, f.Down - dt);
+            if (f.Stun > 0f || f.Down > 0f || f.Gulped)
             {
-                f.Stun -= dt;
+                if (f.Stun > 0f) f.Stun -= dt;
                 f.Mode = FoeMode.Stagger;
+                f.Attacking = false;
                 Slide(ring, ref f, dt, false);
                 After(ring, i, ref f, prev);
                 return;
@@ -119,7 +130,6 @@ namespace Gutrot
                     f.P += to / m * Mathf.Min(m, 5.5f * dt);
                     f.Face = to / m;
                 }
-                else f.Enter = 0f;
                 f.P = Yard.Push(f.P, f.Radius, out _, out _);
                 f.V = Vector2.zero;
                 f.Mode = f.Kind == FoeKind.Hinge ? FoeMode.Fold : FoeMode.Idle;
@@ -466,6 +476,8 @@ namespace Gutrot
             f.Live = false;
             f.Attacking = false;
             f.Pinned = false;
+            f.Pulled = false;
+            f.Gulped = false;
             f.V = Vector2.zero;
             ring.Say(Note.Die, i, f.P, Vector2.zero, 0f, 0.08f);
             bool last = true;

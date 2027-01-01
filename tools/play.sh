@@ -4,9 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 build=${1:-dungeon}; shift || true
+room=1; if [ "$build" = grey ]; then room=grey; build=dungeon; fi   # tools/play.sh grey: the test room
 # "dungeon" is the newest kept snapshot of the dungeon
 if [ "$build" = dungeon ]; then build=$(ls -td Builds/dungeon-* | head -1); build=${build#Builds/}; fi
-case $build in dungeon-*) set -- -dungeon 1 "$@" ;; esac
+case $build in dungeon-*) set -- -dungeon $room "$@" ;; esac
 echo "Playing $build"
 run=(); command -v prime-run >/dev/null && run=(prime-run)
 # While someone plays, the helpers' heavy work holds its breath, or the game stutters.

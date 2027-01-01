@@ -19,13 +19,16 @@ namespace Gutrot
         public readonly Spore[] Spores = new Spore[24];
         public readonly Note[] Notes = new Note[32];
         public int FoeN, NoteN, Wave, Loop, Hits, Rolls, Deaths, Swallows, Spits, SporeOrder, SporeNext;
-        public int JawWho = -1, HookWho = -1, ShotFrom = -1, TossWho = -1, TossMask;
+        public int JawWho = -1, HookWho = -1, ShotFrom = -1, TossWho = -1, TossMask, BellMask;
         public float Stop, Breath, PackIn, TradeIn = 1.2f, JawT, HookAge, ShotAge, PopIn, Scaled;
         public float MoodLeft, MoodScale = 1f, TossAge, TossPower, TossHold;
-        public int LastHitWho = -1, LastHitDamage;
+        public float Beat, ShockAge, BellAge, RingPulse;
+        public int LastHitWho = -1, LastHitDamage, BeatHits, GoldSwing = -1;
         public float LastHitDist;
         public bool LastHitFromHero;
-        public bool Waves = true, Between, Won, HookOn, HookPull, HookSmall, ShotOn, Popping, TossOn, TossLatched;
+        public bool Waves = true, Between, Won, HookOn, HookPull, HookSmall, HookYank, ShotOn, Popping, TossOn, TossLatched;
+        public bool ClampOn, BellOn, ShockOn;
+        public Vector2 ClampP, BellP, BellV, ShockP;
         public bool WasLight, WasRoll, WasSecond, WasSwap, WasSwallow;
         public Gullet TossKind;
         public Vector2 HookP, HookV, ShotP, ShotV, TossP, TossV;
@@ -93,9 +96,17 @@ namespace Gutrot
             Scaled = dt;
             NoteN = 0;
             Hero.Tick(this, w, dt, clock);
+            BeatTick(dt);
+            if (ShockOn)
+            {
+                ShockAge += dt;
+                if (ShockAge > 0.45f) ShockOn = false;
+            }
+            if (RingPulse > 0f) RingPulse = Mathf.Max(0f, RingPulse - dt);
             if (Hero.Phase == HeroPhase.Active && !Hero.Plunging) Melee();
             RibHook.Tick(this, dt);
             Jawbone.Tick(this, dt);
+            BoneBell.Tick(this, dt);
             SporeBell.Tick(this, dt);
             Gulp.Tick(this, dt);
             PackIn -= dt;
@@ -140,11 +151,29 @@ namespace Gutrot
             Notes[NoteN++] = new Note { What = what, Who = who, At = at, Dir = dir, Push = push, Stop = stop };
         }
 
+        public bool OnBeat => Hero.Hand == WeaponKind.Bell && Beat >= Feel.BeatTime - Feel.BeatWindow;
+
         public void OnActive()
         {
-            if (Hero.SwingKind == WeaponKind.Rib && Hero.Move == WeaponBook.Second) RibHook.Throw(this);
-            else if (Hero.SwingKind == WeaponKind.Bell && Hero.Move == WeaponBook.Second) SporeBell.Detonate(this);
-            else if (Hero.SwingKind == WeaponKind.Bell) SporeBell.Drop(this, Hero.Move == WeaponBook.Heavy);
+            Swing s = WeaponBook.Get(Hero.SwingKind, Hero.Move);
+            if (s.Shape == SwingShape.Yank) RibHook.Throw(this, true);
+            else if (s.Shape == SwingShape.Grapple) RibHook.Throw(this, false);
+            else if (s.Shape == SwingShape.Halt) BoneBell.Halt(this);
+            else if (s.Shape == SwingShape.BellThrow) BoneBell.Throw(this);
+            else if (s.Shape == SwingShape.Clamp) Jawbone.Clamp(this);
+        }
+
+        void BeatTick(float dt)
+        {
+            if (Hero.Hand != WeaponKind.Bell || Hero.Dead)
+            {
+                Beat = 0f;
+                return;
+            }
+            Beat += dt;
+            if (Beat < Feel.BeatTime) return;
+            Beat -= Feel.BeatTime;
+            RingPulse = Mathf.Max(RingPulse, 0.35f);
         }
 
         public bool InFront(Vector2 from)
@@ -161,6 +190,11 @@ namespace Gutrot
             bool tracked = who >= 0;
             if (tracked && who == Hero.HurtWho && swing == Hero.HurtSwing) return false;
             if (Hero.Dead || Hero.Falling) return false;
+            if (Hero.Warding && !bite && !heavy)
+            {
+                Say(Note.Bounce, -1, Hero.P, Hero.Face, 0f, 0f);
+                return false;
+            }
             if (Hero.SafeLeft > 0f || Hero.HideLeft > 0f)
             {
                 if (tracked) { Hero.HurtWho = who; Hero.HurtSwing = swing; }
@@ -305,12 +339,22 @@ namespace Gutrot
                 f.V = (f.V.normalized + dir * 0.9f).normalized * speed;
                 f.Face = f.V.normalized;
             }
-            bool crack = knock || (fromHero && (Hero.SwingKind == WeaponKind.Jaw || Hero.Move == WeaponBook.Heavy));
+            bool heavy = fromHero && Hero.Move == WeaponBook.Heavy;
+            bool counter = fromHero && Hero.CounterLeft > 0f;
+            bool crack = knock || (fromHero && (Hero.SwingKind == WeaponKind.Jaw || heavy));
             if (rolling && !f.Open && !crack) hurt = 0;
+            bool landed = hurt > 0;
             f.HitId = Hero.SwingId;
+            if (landed && fromHero && Hero.SwingKind == WeaponKind.Bell && OnBeat)
+            {
+                BeatHits++;
+                if (BeatHits % 3 == 0) hurt *= 2;
+                GoldSwing = Hero.SwingId;
+            }
             if (hurt > 0)
             {
-                if (fromHero && Hero.CounterLeft > 0f)
+                if (f.Enter > 0f) { f.Enter = 0f; f.Goaling = false; }
+                if (counter)
                 {
                     hurt *= 2;
                     Hero.CounterLeft = 0f;
@@ -330,9 +374,19 @@ namespace Gutrot
             {
                 float mass = f.Kind == FoeKind.Roller ? 2.6f : f.Kind == FoeKind.Hinge ? 1.5f : 1f;
                 f.V += dir * (push / mass);
-                f.Stun = Mathf.Max(f.Stun, 0.16f + push * 0.03f);
-                f.Mode = FoeMode.Stagger;
-                f.Attacking = false;
+                bool busy = FoeBrain.Busy(f.Mode);
+                bool breakAtk = landed && (knock || heavy || counter);
+                if (breakAtk || !busy)
+                {
+                    f.Stun = Mathf.Max(f.Stun, breakAtk ? 0.35f : 0.16f + push * 0.03f);
+                    if (breakAtk && (heavy || knock))
+                    {
+                        f.Down = Mathf.Max(f.Down, 0.55f);
+                        f.Stun = Mathf.Max(f.Stun, f.Down);
+                    }
+                    f.Mode = FoeMode.Stagger;
+                    f.Attacking = false;
+                }
             }
             if (f.Kind == FoeKind.Nurse) f.Turned = 2f;
             if (f.Parts <= 0)
@@ -355,15 +409,50 @@ namespace Gutrot
         void Melee()
         {
             Swing s = WeaponBook.Get(Hero.SwingKind, Hero.Move);
-            if (Hero.SwingKind == WeaponKind.Jaw && Hero.Move == WeaponBook.Second)
+            if (s.Shape == SwingShape.Bite)
             {
                 int who = Closest(s.Reach + 0.3f, s.Arc);
                 if (who >= 0 && Foes[who].HitId != Hero.SwingId)
                 {
                     Foe f = Foes[who];
                     f.HitId = Hero.SwingId;
+                    f.Pulled = true;
+                    f.PullT = Feel.JawGrabTime;
                     Foes[who] = f;
                     Jawbone.Grab(this, who);
+                }
+                return;
+            }
+            if (s.Shape == SwingShape.Shock)
+            {
+                if (!ShockOn) { ShockOn = true; ShockP = Hero.P; ShockAge = 0f; }
+                for (int i = 0; i < FoeN; i++)
+                {
+                    if (!Foes[i].Live || Foes[i].HitId == Hero.SwingId) continue;
+                    Vector2 d = Foes[i].P - Hero.P;
+                    if (d.magnitude > Feel.ShockRadius) continue;
+                    Vector2 dir = d.sqrMagnitude > 1e-4f ? d : Hero.Face;
+                    HurtFoe(i, dir, s.Push, s.Hurt, s.Freeze, true);
+                }
+                return;
+            }
+            if (s.Shape == SwingShape.Pull)
+            {
+                for (int i = 0; i < FoeN; i++)
+                {
+                    if (!Foes[i].Live || Foes[i].HitId == Hero.SwingId) continue;
+                    if (!WeaponBook.Arc(Hero.P, Hero.Face, Foes[i].P, s.Reach + Foes[i].Radius * 0.6f, s.Arc)) continue;
+                    Vector2 inward = Hero.P - Foes[i].P;
+                    float mag = inward.magnitude;
+                    if (mag < 0.05f) continue;
+                    Vector2 dir = inward / mag;
+                    float hop = Mathf.Min(Feel.PullIn, Mathf.Max(0f, mag - 0.35f));
+                    Foe f = Foes[i];
+                    if (hop > 0f) f.P = TowFoe(f.P, dir, hop, f.Radius);
+                    f.Pulled = true;
+                    f.PullT = 0.35f;
+                    Foes[i] = f;
+                    HurtFoe(i, dir, s.Push, s.Hurt, s.Freeze, true);
                 }
                 return;
             }
@@ -373,6 +462,98 @@ namespace Gutrot
                 if (!Foes[i].Live || Foes[i].HitId == Hero.SwingId) continue;
                 if (!WeaponBook.Arc(Hero.P, Hero.Face, Foes[i].P, s.Reach + Foes[i].Radius * 0.6f, s.Arc)) continue;
                 HurtFoe(i, Hero.Face, s.Push, s.Hurt, s.Freeze, true);
+            }
+        }
+
+        static Vector2 TowFoe(Vector2 from, Vector2 dir, float dist, float radius)
+        {
+            if (dist <= 0f || dir.sqrMagnitude < 1e-6f) return from;
+            dir.Normalize();
+            Vector2 best = from;
+            int n = Feel.LandSteps;
+            float step = dist / n;
+            for (int i = 1; i <= n; i++)
+            {
+                Vector2 raw = from + dir * (step * i);
+                Vector2 p = Yard.Push(raw, radius, out bool hit, out _);
+                if (hit || (p - raw).sqrMagnitude > 0.0004f) break;
+                if (!Yard.Inside(p.x, p.y) || Yard.Voids(p.x, p.y)) break;
+                if (Yard.Drops(best, p) || Yard.Swallows(best, p)) break;
+                best = p;
+            }
+            return best;
+        }
+
+        public bool FinishNear(float reach)
+        {
+            if (Hero.Gullet != Gullet.Empty || Hero.FinishLeft > 0f || Hero.Dead) return false;
+            float r2 = reach * reach;
+            for (int i = 0; i < FoeN; i++)
+            {
+                if (!Foe.Ripe(Foes[i])) continue;
+                if ((Foes[i].P - Hero.P).sqrMagnitude <= r2) return true;
+            }
+            return false;
+        }
+
+        public bool TryFinish()
+        {
+            if (Hero.Gullet != Gullet.Empty || Hero.FinishLeft > 0f || Hero.Dead) return false;
+            int who = -1;
+            float best = Feel.FinishReach;
+            for (int i = 0; i < FoeN; i++)
+            {
+                if (!Foe.Ripe(Foes[i])) continue;
+                float d = (Foes[i].P - Hero.P).magnitude;
+                if (d < best) { best = d; who = i; }
+            }
+            if (who < 0) return false;
+            Foe f = Foes[who];
+            f.Pinned = true;
+            f.Gulped = true;
+            f.Pulled = true;
+            f.Attacking = false;
+            f.Mode = FoeMode.Stagger;
+            f.Stun = Mathf.Max(f.Stun, Feel.FinishTime);
+            f.Down = Mathf.Max(f.Down, Feel.FinishTime);
+            Foes[who] = f;
+            Hero.StartFinish(who);
+            Stop = Mathf.Max(Stop, Feel.FinishStop);
+            return true;
+        }
+
+        public void CompleteFinish()
+        {
+            int who = Hero.FinishWho;
+            Hero.FinishWho = -1;
+            Hero.FinishLeft = 0f;
+            if (who < 0 || who >= FoeN || !Foes[who].Live)
+            {
+                Hero.Act = HeroAct.Idle;
+                return;
+            }
+            Foe f = Foes[who];
+            Gullet power = f.Kind == FoeKind.Roller ? Gullet.Stone
+                : f.Kind == FoeKind.Hinge ? Gullet.Jaw
+                : f.Kind == FoeKind.Nurse ? Gullet.Spore
+                : Gullet.Bolt;
+            Hero.Gullet = power;
+            Hero.HeldPower = 4.5f;
+            Hero.Perfect = false;
+            if (Hero.Petals < Hero.Full) Hero.Petals++;
+            f.Live = false;
+            f.Gulped = false;
+            f.Pinned = false;
+            f.Pulled = false;
+            f.Attacking = false;
+            Foes[who] = f;
+            Say(Note.Swallow, (int)power, Hero.P, Hero.Face, 1f, 0f);
+            bool last = true;
+            for (int j = 0; j < FoeN; j++) if (Foes[j].Live) last = false;
+            if (last)
+            {
+                if (MoodLeft < 0.55f) MoodLeft = 0.55f;
+                MoodScale = 0.28f;
             }
         }
 
@@ -451,11 +632,16 @@ namespace Gutrot
             }
             for (int i = 0; i < Spores.Length; i++) Spores[i].On = false;
             HookOn = false;
+            HookYank = false;
             ShotOn = false;
             JawWho = -1;
             Popping = false;
             TossOn = false;
             TossLatched = false;
+            ClampOn = false;
+            BellOn = false;
+            ShockOn = false;
+            RingPulse = 0f;
             PackIn = 0f;
             FoeBrain.Assign(this);
         }

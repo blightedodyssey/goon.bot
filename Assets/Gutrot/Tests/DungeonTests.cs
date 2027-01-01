@@ -7,10 +7,10 @@ namespace Gutrot.Tests
     {
         const float Step = 1f / 60f;
 
-        static DungeonWant Want(bool light = false, bool roll = false, Vector2 move = default, Vector2 aim = default)
+        static DungeonWant Want(bool light = false, bool roll = false, Vector2 move = default, Vector2 aim = default, bool second = false, bool swallow = false)
         {
             if (aim == default) aim = Vector2.up;
-            return new DungeonWant { Light = light, Roll = roll, Move = move, Aim = aim };
+            return new DungeonWant { Light = light, Roll = roll, Move = move, Aim = aim, Second = second, Swallow = swallow };
         }
 
         static void Frames(Ring ring, DungeonWant want, int n)
@@ -85,10 +85,10 @@ namespace Gutrot.Tests
             Assert.AreEqual(0, Tap(ring));
 
             Swing rib = WeaponBook.Get(WeaponKind.Rib, 0);
-            float sum = rib.Wind + rib.Live + rib.Back;
-            Assert.AreEqual(0.26f, sum, 0.001f);
-            Assert.GreaterOrEqual(rib.Freeze, 0.05f);
-            Assert.LessOrEqual(WeaponBook.Get(WeaponKind.Jaw, WeaponBook.Heavy).Freeze, 0.11f);
+            Assert.GreaterOrEqual(rib.Wind, 0.10f);
+            Assert.LessOrEqual(rib.Wind, 0.18f);
+            Assert.AreEqual(Feel.LightStop, rib.Freeze, 0.001f);
+            Assert.AreEqual(Feel.HeavyStop, WeaponBook.Get(WeaponKind.Jaw, WeaponBook.Heavy).Freeze, 0.001f);
 
             var held = new Ring(3, false);
             DungeonWant down = Want(light: true);
@@ -812,6 +812,541 @@ namespace Gutrot.Tests
                 Assert.IsTrue(fight.Foes[target].Live);
             }
             finally { Yard.Use(prev); }
+        }
+
+        [Test]
+        public void JawHasThreeAttacksAHeavyARunAndAClamp()
+        {
+            Winds(WeaponKind.Jaw, 0.22f, 0.34f);
+            Assert.AreEqual(SwingShape.Arc, WeaponBook.Get(WeaponKind.Jaw, 0).Shape);
+            Assert.AreEqual(SwingShape.Arc, WeaponBook.Get(WeaponKind.Jaw, 1).Shape);
+            Assert.AreEqual(SwingShape.Shock, WeaponBook.Get(WeaponKind.Jaw, 2).Shape);
+            Assert.AreEqual(SwingShape.Bite, WeaponBook.Get(WeaponKind.Jaw, WeaponBook.Heavy).Shape);
+            Assert.AreEqual(SwingShape.Upper, WeaponBook.Get(WeaponKind.Jaw, WeaponBook.Run).Shape);
+            Assert.AreEqual(SwingShape.Clamp, WeaponBook.Get(WeaponKind.Jaw, WeaponBook.Second).Shape);
+            var chain = Arm(WeaponKind.Jaw);
+            ChainMoves(chain);
+            for (int m = 0; m < 6; m++) Leaves(Arm(WeaponKind.Jaw), m);
+
+            var shock = Arm(WeaponKind.Jaw);
+            int near = FoeAt(shock, new Vector2(0f, 4.5f));
+            int far = FoeAt(shock, new Vector2(0f, 8.2f));
+            int nearParts = shock.Foes[near].Parts;
+            int farParts = shock.Foes[far].Parts;
+            shock.Hero.Begin(shock, 2, 0f);
+            for (int i = 0; i < 70; i++) shock.Tick(Want(aim: Vector2.up), Step);
+            Assert.IsTrue(shock.ShockOn || shock.ShockAge > 0f);
+            Assert.Less(shock.Foes[near].Parts, nearParts);
+            Assert.AreEqual(farParts, shock.Foes[far].Parts);
+
+            var bite = Arm(WeaponKind.Jaw);
+            int held = FoeAt(bite, new Vector2(0f, 3.35f));
+            HoldUntilHeavy(bite);
+            for (int i = 0; i < 50 && bite.JawWho != held; i++) bite.Tick(Want(light: true, aim: Vector2.up), Step);
+            Assert.AreEqual(held, bite.JawWho);
+            Assert.IsTrue(bite.Foes[held].Pulled);
+
+            var run = Arm(WeaponKind.Jaw);
+            int cut = FoeAt(run, new Vector2(0f, 3.8f));
+            int cutParts = run.Foes[cut].Parts;
+            RunAt(run);
+            for (int i = 0; i < 60 && run.Foes[cut].Parts == cutParts; i++) run.Tick(Want(aim: Vector2.up), Step);
+            Assert.AreEqual(WeaponBook.Run, run.Hero.Move);
+            Assert.Less(run.Foes[cut].Parts, cutParts);
+
+            var clamp = Arm(WeaponKind.Jaw);
+            float y0 = clamp.Hero.P.y;
+            clamp.Tick(Want(second: true, aim: Vector2.up), Step);
+            Assert.AreEqual(WeaponBook.Second, clamp.Hero.Move);
+            for (int i = 0; i < 80; i++) clamp.Tick(Want(aim: Vector2.up), Step);
+            float gain = clamp.Hero.P.y - y0;
+            Assert.Greater(gain, 4.6f);
+            Assert.Less(gain, 6.2f);
+            Assert.IsFalse(clamp.Hero.Falling);
+            Assert.IsFalse(Yard.InPool(clamp.Hero.P.x, clamp.Hero.P.y));
+        }
+
+        [Test]
+        public void RibHasThreeAttacksAHeavyARunAndAGrapple()
+        {
+            Winds(WeaponKind.Rib, 0.10f, 0.18f);
+            Assert.AreEqual(SwingShape.Arc, WeaponBook.Get(WeaponKind.Rib, 0).Shape);
+            Assert.AreEqual(SwingShape.Arc, WeaponBook.Get(WeaponKind.Rib, 1).Shape);
+            Assert.AreEqual(SwingShape.Pull, WeaponBook.Get(WeaponKind.Rib, 2).Shape);
+            Assert.AreEqual(SwingShape.Yank, WeaponBook.Get(WeaponKind.Rib, WeaponBook.Heavy).Shape);
+            Assert.AreEqual(SwingShape.Slide, WeaponBook.Get(WeaponKind.Rib, WeaponBook.Run).Shape);
+            Assert.AreEqual(SwingShape.Grapple, WeaponBook.Get(WeaponKind.Rib, WeaponBook.Second).Shape);
+            ChainMoves(Arm(WeaponKind.Rib));
+            for (int m = 0; m < 6; m++) Leaves(Arm(WeaponKind.Rib), m);
+
+            var spin = Arm(WeaponKind.Rib);
+            int back = FoeAt(spin, new Vector2(0f, 0.7f));
+            float backY = spin.Foes[back].P.y;
+            bool pulled = false;
+            float bestY = backY;
+            spin.Hero.Begin(spin, 2, 0f);
+            for (int i = 0; i < 70; i++)
+            {
+                spin.Tick(Want(aim: Vector2.up), Step);
+                if (spin.Foes[back].Pulled) pulled = true;
+                if (spin.Foes[back].P.y > bestY) bestY = spin.Foes[back].P.y;
+            }
+            Assert.IsTrue(pulled);
+            Assert.Greater(bestY, backY + 0.3f);
+
+            var yank = Arm(WeaponKind.Rib);
+            int body = FoeAt(yank, new Vector2(0f, 4.4f));
+            int bodyParts = yank.Foes[body].Parts;
+            float bodyY = yank.Foes[body].P.y;
+            bool hooked = false;
+            HoldUntilHeavy(yank);
+            for (int i = 0; i < 70; i++)
+            {
+                yank.Tick(Want(aim: Vector2.up), Step);
+                if (yank.HookOn || yank.Foes[body].Pulled) hooked = true;
+            }
+            Assert.Less(yank.Foes[body].Parts, bodyParts);
+            Assert.IsTrue(hooked);
+            Assert.Less(yank.Foes[body].P.y, bodyY);
+
+            var run = Arm(WeaponKind.Rib);
+            int leg = FoeAt(run, new Vector2(0f, 3.7f));
+            int legParts = run.Foes[leg].Parts;
+            RunAt(run);
+            for (int i = 0; i < 60 && run.Foes[leg].Parts == legParts; i++) run.Tick(Want(aim: Vector2.up), Step);
+            Assert.AreEqual(WeaponBook.Run, run.Hero.Move);
+            Assert.Less(run.Foes[leg].Parts, legParts);
+
+            var hook = Arm(WeaponKind.Rib);
+            hook.Hero.P = new Vector2(7.2f, 6.2f);
+            hook.Hero.Face = Vector2.right;
+            hook.Hero.Aim = Vector2.right;
+            float x0 = hook.Hero.P.x;
+            hook.Tick(Want(second: true, aim: Vector2.right), Step);
+            Assert.AreEqual(WeaponBook.Second, hook.Hero.Move);
+            for (int i = 0; i < 70; i++) hook.Tick(Want(aim: Vector2.right), Step);
+            Assert.Greater(hook.Hero.P.x, x0 + 1f);
+            Assert.IsFalse(hook.Hero.Falling);
+            Assert.IsTrue(Yard.OnShelf(hook.Hero.P.x, hook.Hero.P.y));
+        }
+
+        [Test]
+        public void BellHasThreeAttacksAHeavyARunAndAHalt()
+        {
+            Winds(WeaponKind.Bell, 0.16f, 0.24f);
+            Assert.AreEqual(SwingShape.Arc, WeaponBook.Get(WeaponKind.Bell, 0).Shape);
+            Assert.AreEqual(SwingShape.Arc, WeaponBook.Get(WeaponKind.Bell, 1).Shape);
+            Assert.AreEqual(SwingShape.Arc, WeaponBook.Get(WeaponKind.Bell, 2).Shape);
+            Assert.AreEqual(SwingShape.Whirl, WeaponBook.Get(WeaponKind.Bell, WeaponBook.Heavy).Shape);
+            Assert.AreEqual(SwingShape.BellThrow, WeaponBook.Get(WeaponKind.Bell, WeaponBook.Run).Shape);
+            Assert.AreEqual(SwingShape.Halt, WeaponBook.Get(WeaponKind.Bell, WeaponBook.Second).Shape);
+            ChainMoves(Arm(WeaponKind.Bell));
+            for (int m = 0; m < 6; m++) Leaves(Arm(WeaponKind.Bell), m);
+
+            var halt = Arm(WeaponKind.Bell);
+            int close = FoeAt(halt, new Vector2(0f, 6.2f));
+            int away = FoeAt(halt, new Vector2(0f, 10.2f));
+            halt.Tick(Want(second: true, aim: Vector2.up), Step);
+            Assert.AreEqual(WeaponBook.Second, halt.Hero.Move);
+            float held = 0f;
+            for (int i = 0; i < 50; i++)
+            {
+                halt.Tick(Want(aim: Vector2.up), Step);
+                if (halt.Foes[close].Stun > held) held = halt.Foes[close].Stun;
+                Assert.AreEqual(0f, halt.Foes[away].Stun, 0.001f);
+            }
+            Assert.Greater(held, 0.5f);
+            Assert.IsFalse(halt.Foes[close].Attacking);
+
+            var whirl = Arm(WeaponKind.Bell);
+            HoldUntilHeavy(whirl);
+            Assert.IsTrue(whirl.Hero.Warding);
+            int petals = whirl.Hero.Petals;
+            Assert.IsFalse(whirl.TryHitHero(whirl.Hero.P + Vector2.up, 3f));
+            Assert.AreEqual(petals, whirl.Hero.Petals);
+            var hold = Want(light: true, aim: Vector2.up);
+            for (int i = 0; i < 30; i++) whirl.Tick(hold, Step);
+            Assert.AreEqual(HeroPhase.Active, whirl.Hero.Phase);
+            Assert.AreEqual(WeaponBook.Heavy, whirl.Hero.Move);
+            Assert.IsFalse(whirl.TryHitHero(whirl.Hero.P + Vector2.up, 3f, Gullet.Bolt, 1, -1, false, true));
+            Assert.AreEqual(petals - 1, whirl.Hero.Petals);
+
+            var run = Arm(WeaponKind.Bell);
+            int ahead = FoeAt(run, new Vector2(0f, 5.2f));
+            int aheadParts = run.Foes[ahead].Parts;
+            bool flew = false;
+            RunAt(run);
+            if (run.BellOn) flew = true;
+            for (int i = 0; i < 60; i++)
+            {
+                run.Tick(Want(aim: Vector2.up), Step);
+                if (run.BellOn) flew = true;
+            }
+            Assert.AreEqual(WeaponBook.Run, run.Hero.Move);
+            Assert.IsTrue(flew);
+            Assert.Less(run.Foes[ahead].Parts, aheadParts);
+        }
+
+        [Test]
+        public void AFinisherSwallowsARipeFoeForAPetalAndAFreeSpit()
+        {
+            var low = new Foe { Live = true, Parts = 14, Max = 100 };
+            var high = new Foe { Live = true, Parts = 16, Max = 100 };
+            var dummy = new Foe { Live = true, Immortal = true, Stun = 1f, Parts = 1, Max = 1 };
+            Assert.IsTrue(Foe.Ripe(low));
+            Assert.IsFalse(Foe.Ripe(high));
+            Assert.IsFalse(Foe.Ripe(dummy));
+
+            var ring = Arm(WeaponKind.Rib);
+            int i = FoeAt(ring, new Vector2(0f, 3.1f));
+            Foe f = ring.Foes[i];
+            f.Stun = 1f;
+            ring.Foes[i] = f;
+            Assert.IsTrue(Foe.Ripe(ring.Foes[i]));
+            ring.Hero.Petals = 3;
+            int petals = ring.Hero.Petals;
+            ring.Tick(Want(second: true, aim: Vector2.up), Step);
+            Assert.Greater(ring.Hero.FinishLeft, 0.5f);
+            Assert.GreaterOrEqual(ring.Stop, Feel.FinishStop);
+            Assert.IsTrue(ring.Foes[i].Gulped);
+            Assert.AreEqual(HeroAct.Finish, ring.Hero.Act);
+            Assert.IsFalse(ring.TryHitHero(ring.Hero.P + Vector2.up, 4f));
+            Assert.AreEqual(petals, ring.Hero.Petals);
+            for (int n = 0; n < 120 && ring.Hero.Gullet == Gullet.Empty; n++) ring.Tick(Want(aim: Vector2.up), Step);
+            Assert.IsFalse(ring.Foes[i].Live);
+            Assert.AreEqual(petals + 1, ring.Hero.Petals);
+            Assert.AreEqual(Gullet.Spore, ring.Hero.Gullet);
+            ring.Tick(Want(swallow: true, aim: Vector2.up), Step);
+            Assert.IsTrue(ring.TossOn);
+            Assert.AreEqual(Gullet.Empty, ring.Hero.Gullet);
+            Assert.AreEqual(Gullet.Spore, ring.TossKind);
+        }
+
+        [Test]
+        public void AnAttackBendsStepsAndStopsAtWaterAndLedges()
+        {
+            var bend = Arm(WeaponKind.Rib);
+            Vector2 dir = Cone(40f);
+            FoeAt(bend, bend.Hero.P + dir * 1.2f);
+            Vector2 start = bend.Hero.P;
+            bend.Hero.Begin(bend, 0, 0f);
+            float left = Vector2.Angle(bend.Hero.Face, dir);
+            Assert.Greater(left, 15f);
+            Assert.Less(left, 25f);
+            Assert.LessOrEqual(Vector2.Angle(Vector2.up, bend.Hero.Face), Feel.AimBend + 0.1f);
+            Assert.Greater((bend.Hero.P - start).magnitude, 0.3f);
+            Assert.LessOrEqual((bend.Hero.P - start).magnitude, Feel.StepMax + 0.05f);
+
+            var wet = Arm(WeaponKind.Rib);
+            wet.Hero.P = new Vector2(-4.6f, -4f);
+            wet.Hero.Face = Vector2.right;
+            wet.Hero.Aim = Vector2.right;
+            wet.Hero.Begin(wet, WeaponBook.Run, 0f);
+            Assert.IsFalse(Yard.InPool(wet.Hero.P.x, wet.Hero.P.y));
+            Assert.IsFalse(wet.Hero.Falling);
+            Assert.Greater(wet.Hero.P.x, -4.6f);
+            Assert.Less(wet.Hero.P.x, -4.2f);
+
+            var lip = Arm(WeaponKind.Rib);
+            lip.Hero.P = new Vector2(3f, 4.3f);
+            lip.Hero.Face = Vector2.down;
+            lip.Hero.Aim = Vector2.down;
+            lip.Hero.Begin(lip, WeaponBook.Run, 0f);
+            Assert.IsTrue(Yard.OnShelf(lip.Hero.P.x, lip.Hero.P.y));
+            Assert.IsFalse(lip.Hero.Falling);
+            Assert.Less(lip.Hero.P.y, 4.3f);
+        }
+
+        [Test]
+        public void ALightLeavesATellAndAHeavyOrCounterBreaksIt()
+        {
+            var ring = Arm(WeaponKind.Rib);
+            int light = FoeAt(ring, new Vector2(0f, 3.4f));
+            Tell(ring, light);
+            ring.Hero.Move = 0;
+            ring.Hero.SwingKind = WeaponKind.Rib;
+            ring.HurtFoe(light, Vector2.up, 2.4f, 1, Feel.LightStop, true);
+            Assert.AreEqual(FoeMode.Tell, ring.Foes[light].Mode);
+            Assert.IsTrue(ring.Foes[light].Attacking);
+            Assert.Greater(ring.Foes[light].V.magnitude, 0.2f);
+            Assert.Less(ring.Foes[light].Parts, 40);
+
+            int heavy = FoeAt(ring, new Vector2(1.2f, 3.4f));
+            Tell(ring, heavy);
+            ring.Hero.Move = WeaponBook.Heavy;
+            ring.HurtFoe(heavy, Vector2.up, 6f, 1, Feel.HeavyStop, true);
+            Assert.AreEqual(FoeMode.Stagger, ring.Foes[heavy].Mode);
+            Assert.IsFalse(ring.Foes[heavy].Attacking);
+            Assert.Greater(ring.Foes[heavy].Down, 0f);
+
+            int counter = FoeAt(ring, new Vector2(-1.2f, 3.4f));
+            Tell(ring, counter);
+            ring.Hero.Move = 0;
+            ring.Hero.CounterLeft = 1f;
+            ring.HurtFoe(counter, Vector2.up, 2.4f, 1, Feel.LightStop, true);
+            Assert.AreEqual(2, ring.LastHitDamage);
+            Assert.AreEqual(FoeMode.Stagger, ring.Foes[counter].Mode);
+            Assert.IsFalse(ring.Foes[counter].Attacking);
+        }
+
+        [Test]
+        public void ABellHitOnTheBeatRingsGoldAndEveryThirdDoubles()
+        {
+            var ring = Arm(WeaponKind.Bell);
+            int i = FoeAt(ring, new Vector2(0f, 3.4f));
+            ring.Hero.SwingKind = WeaponKind.Bell;
+            ring.Hero.SwingId = 4;
+            ring.Hero.Move = 0;
+            ring.Beat = 0.45f;
+            Assert.IsTrue(ring.OnBeat);
+            int[] got = new int[3];
+            for (int n = 0; n < 3; n++)
+            {
+                ring.HurtFoe(i, Vector2.up, 2f, 1, Feel.LightStop, true);
+                got[n] = ring.LastHitDamage;
+                Assert.AreEqual(ring.Hero.SwingId, ring.GoldSwing);
+            }
+            Assert.AreEqual(1, got[0]);
+            Assert.AreEqual(1, got[1]);
+            Assert.AreEqual(2, got[2]);
+            Assert.AreEqual(3, ring.BeatHits);
+
+            ring.Beat = 0.1f;
+            ring.GoldSwing = -1;
+            int hits = ring.BeatHits;
+            Assert.IsFalse(ring.OnBeat);
+            ring.HurtFoe(i, Vector2.up, 2f, 1, Feel.LightStop, true);
+            Assert.AreEqual(1, ring.LastHitDamage);
+            Assert.AreEqual(-1, ring.GoldSwing);
+            Assert.AreEqual(hits, ring.BeatHits);
+        }
+
+        [Test]
+        public void HisPicturesFollowActAndActT()
+        {
+            var h = new Hero();
+            int move, frame;
+            bool weapon;
+            h.Act = HeroAct.Idle;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(HeroView.MoveIdle, move);
+            Assert.AreEqual(0, frame);
+            HeroView.ChooseFrame(h, 0f, 0.36f, out move, out frame, out weapon);
+            Assert.AreEqual(1, frame);
+            HeroView.ChooseFrame(h, 0f, 1.36f, out move, out frame, out weapon);
+            Assert.AreEqual(4, frame);
+
+            h.Act = HeroAct.Run;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(HeroView.MoveRunA, move);
+            Assert.AreEqual(0, frame);
+            HeroView.ChooseFrame(h, 1.30f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(HeroView.MoveRunA, move);
+            Assert.AreEqual(3, frame);
+            HeroView.ChooseFrame(h, 1.70f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(HeroView.MoveRunB, move);
+            Assert.AreEqual(0, frame);
+            HeroView.ChooseFrame(h, 3.40f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(HeroView.MoveRunA, move);
+            Assert.AreEqual(0, frame);
+
+            h.Act = HeroAct.Skid;
+            h.ActT = 0.2f;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(HeroView.MoveRunA, move);
+            Assert.AreEqual(4, frame);
+            h.ActT = 0.8f;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(HeroView.MoveRunB, move);
+            Assert.AreEqual(4, frame);
+
+            h.Act = HeroAct.Flinch;
+            h.ActT = 0.2f;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(HeroView.MoveHurt, move);
+            Assert.AreEqual(0, frame);
+            h.ActT = 0.8f;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(1, frame);
+            h.Act = HeroAct.Down;
+            h.Stun = 0.55f;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(2, frame);
+            h.Stun = 0.3f;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(3, frame);
+            h.Act = HeroAct.Rise;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(4, frame);
+
+            h.Act = HeroAct.Attack;
+            h.SwingKind = WeaponKind.Jaw;
+            h.Move = WeaponBook.Heavy;
+            h.Phase = HeroPhase.Windup;
+            h.Wind = 0.32f;
+            h.At = 0.10f;
+            h.Live = 0.18f;
+            h.Back = 0.34f;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(HeroView.MoveJawHeavy, move);
+            Assert.IsTrue(weapon);
+            Assert.AreEqual(0, frame);
+            h.At = 0.24f;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(1, frame);
+            h.Phase = HeroPhase.Active;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(2, frame);
+            h.Phase = HeroPhase.Recover;
+            h.At = 0.55f;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(3, frame);
+            h.At = 0.78f;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(4, frame);
+
+            h.Act = HeroAct.Plunge;
+            h.ActT = 0.5f;
+            HeroView.ChooseFrame(h, 0f, 0f, out move, out frame, out weapon);
+            Assert.AreEqual(HeroView.MoveJawPlunge, move);
+            Assert.IsTrue(weapon);
+        }
+
+        static Ring Arm(WeaponKind kind)
+        {
+            var ring = new Ring(9, false);
+            ring.Hero.A = kind;
+            ring.Hero.B = kind;
+            ring.Hero.Slot = 0;
+            Home(ring);
+            return ring;
+        }
+
+        static void Home(Ring ring)
+        {
+            Hero h = ring.Hero;
+            h.P = new Vector2(0f, 2.2f);
+            h.V = Vector2.zero;
+            h.Face = Vector2.up;
+            h.Aim = Vector2.up;
+            h.Phase = HeroPhase.Idle;
+            h.RunFor = 0f;
+            h.FinishLeft = 0f;
+            h.FinishWho = -1;
+            h.Gullet = Gullet.Empty;
+            h.Falling = false;
+            h.Dead = false;
+            h.Open = false;
+            h.Stun = 0f;
+            h.Downed = false;
+            h.Air = 0f;
+            h.SkidLeft = 0f;
+            h.Plunging = false;
+            h.Buf = Btn.None;
+            h.BufLeft = 0f;
+            h.SafeLeft = 0f;
+            h.Fired = false;
+            h.At = 0f;
+        }
+
+        static int FoeAt(Ring ring, Vector2 p)
+        {
+            int i = ring.Add(FoeKind.Nurse, p);
+            Foe f = ring.Foes[i];
+            f.Parts = 40;
+            f.Max = 40;
+            f.Stun = 0f;
+            f.Down = 0f;
+            f.P = p;
+            f.V = Vector2.zero;
+            f.Mode = FoeMode.Idle;
+            f.Attacking = false;
+            f.Live = true;
+            f.Enter = 30f;
+            f.Goal = p;
+            f.Pinned = false;
+            f.Pulled = false;
+            f.Gulped = false;
+            ring.Foes[i] = f;
+            return i;
+        }
+
+        static void Tell(Ring ring, int i)
+        {
+            Foe f = ring.Foes[i];
+            f.Mode = FoeMode.Tell;
+            f.Attacking = true;
+            f.ModeT = 0.4f;
+            f.Stun = 0f;
+            f.Down = 0f;
+            ring.Foes[i] = f;
+        }
+
+        static void Winds(WeaponKind kind, float lo, float hi)
+        {
+            float arc = -1f, reach = -1f, wind = -1f;
+            for (int m = 0; m < 6; m++)
+            {
+                Swing s = WeaponBook.Get(kind, m);
+                Assert.GreaterOrEqual(s.Wind, lo, kind + " " + m);
+                Assert.LessOrEqual(s.Wind, hi, kind + " " + m);
+                Assert.GreaterOrEqual(s.Step, Feel.StepMin, kind + " " + m);
+                Assert.LessOrEqual(s.Step, Feel.StepMax, kind + " " + m);
+                float stop = m == WeaponBook.Heavy ? Feel.HeavyStop : Feel.LightStop;
+                Assert.AreEqual(stop, s.Freeze, 0.001f, kind + " " + m);
+                if (m >= 3) continue;
+                if (m > 0)
+                {
+                    Assert.AreNotEqual(arc, s.Arc, kind + " arc " + m);
+                    Assert.AreNotEqual(reach, s.Reach, kind + " reach " + m);
+                    Assert.AreNotEqual(wind, s.Wind, kind + " wind " + m);
+                }
+                arc = s.Arc;
+                reach = s.Reach;
+                wind = s.Wind;
+            }
+        }
+
+        static void ChainMoves(Ring ring)
+        {
+            Assert.AreEqual(0, Tap(ring));
+            Assert.AreEqual(1, Tap(ring));
+            Assert.AreEqual(2, Tap(ring));
+        }
+
+        static void HoldUntilHeavy(Ring ring)
+        {
+            var hold = Want(light: true, aim: Vector2.up);
+            ring.Tick(hold, Step);
+            for (int i = 0; i < 90 && ring.Hero.Move != WeaponBook.Heavy; i++) ring.Tick(hold, Step);
+            Assert.AreEqual(WeaponBook.Heavy, ring.Hero.Move);
+        }
+
+        static void RunAt(Ring ring)
+        {
+            ring.Hero.V = Vector2.up * Hero.SprintSpeed;
+            ring.Hero.RunFor = Hero.SprintTime;
+            ring.Tick(Want(light: true, aim: Vector2.up), Step);
+            ring.Tick(Want(aim: Vector2.up), Step);
+            Assert.AreEqual(WeaponBook.Run, ring.Hero.Move);
+        }
+
+        static void Leaves(Ring ring, int move)
+        {
+            Home(ring);
+            ring.Hero.Begin(ring, move, 0f);
+            bool armed = false;
+            bool left = false;
+            for (int i = 0; i < 160 && !left; i++)
+            {
+                bool rolling = armed && ring.Hero.Fired;
+                HeroPhase start = ring.Hero.Phase;
+                ring.Tick(Want(roll: rolling, move: Vector2.right, aim: Vector2.up), Step);
+                if (start == HeroPhase.Windup) Assert.AreNotEqual(HeroPhase.Roll, ring.Hero.Phase, move.ToString());
+                if (ring.Hero.Phase == HeroPhase.Active && ring.Hero.Fired) armed = true;
+                if (ring.Hero.Phase == HeroPhase.Roll) left = true;
+            }
+            Assert.IsTrue(left, move.ToString());
         }
     }
 }
