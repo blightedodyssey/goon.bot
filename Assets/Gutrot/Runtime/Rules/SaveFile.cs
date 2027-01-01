@@ -15,6 +15,8 @@ namespace Gutrot
         /// <summary>Meals since the last dive. Older saves do not have it and may dive at once.</summary>
         public int Since = 8;
         public float Clock;
+        /// <summary>How full the belly is, from 1 down to 0. An old save has no number and stays full.</summary>
+        public float Hunger = 1f;
         /// <summary>The size a burst sends you back to, and the size you are.</summary>
         public float Base = Growth.StartRadius, Radius = Growth.StartRadius;
         /// <summary>0 means a world nobody has seen yet.</summary>
@@ -64,6 +66,7 @@ namespace Gutrot
             if (s == null || json.IndexOf("\"Version\"", StringComparison.Ordinal) < 0 || s.Version != Now) return null;
             if (s.Evening < 0 || s.Evening >= Gutrot.Evening.All.Length || s.Won < 0 || s.Bursts < 0 || s.Dives < 0 || s.Since < 0 || !(s.Clock >= 0f)) return null;
             if (!Sane(s.Base) || !Sane(s.Radius)) return null;
+            if (!(s.Hunger >= 0f && s.Hunger <= 1f)) return null;
             if (s.PowerKinds.Length != s.PowerTiers.Length || s.Meals.Length != s.Sizes.Length || s.Meals.Length > 2000) return null;
             if (s.Litter.Length != 4) return null;
             foreach (int f in s.Litter) if (f < 0 || f > (int)Fate.Eaten) return null;

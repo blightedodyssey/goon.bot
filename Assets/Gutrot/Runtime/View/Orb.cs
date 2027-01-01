@@ -31,6 +31,12 @@ namespace Gutrot
         public System.Action<float> AteGrub;
         /// <summary>How strong your light is, 0 to 1 and a little more.</summary>
         public float Lamp = 1f;
+        /// <summary>How full the belly is, 1 down to 0. The town inside dims with it.</summary>
+        public float Fullness = 1f;
+        public bool Gnawing;
+        /// <summary>What this frame's swallow was worth. Again is set when every bite was one you had spat.</summary>
+        public float Bit { get; private set; }
+        public bool BitAgain { get; private set; }
         public float Reach => (Radius * 4.6f + 1.1f) * Powers.Breath;
 
         readonly Swallow _mouth = new Swallow();
@@ -53,6 +59,7 @@ namespace Gutrot
         /// <summary>For tests: the next bite is the last.</summary>
         public bool Fragile;
         float _safe;
+        bool _bitAny, _bitReal;
 
         /// <summary>A hunter bites back, so it only goes down while it is limp or worn out. Then it folds up small.</summary>
         bool FitsIn(Meal m) => m.Hunt == null ? Powers.CanSwallow(Radius, m.Size) : m.Limp && (m.IsGoal || Powers.CanSwallow(Radius, m.Size * 0.62f));
@@ -176,6 +183,23 @@ namespace Gutrot
             Place(Position);
         }
 
+        /// <summary>The belly takes its last meal, the way a spit does, and you shrink by the bulk that size is worth.</summary>
+        public void Gnaw()
+        {
+            if (HasBurst || Map.Meals == 0) return;
+            TakeBack();
+            _jelly = 0.16f;
+            _stretchSpeed -= 8f;
+        }
+
+        /// <summary>The belly takes a petal when three meals are all it will leave you.</summary>
+        public void Wilt()
+        {
+            if (HasBurst) return;
+            _skin.Shed();
+            _jelly = 0.12f;
+        }
+
         Morsel TakeBack()
         {
             Map.TryTakeLast(out Morsel food, out Room room, out bool gone, out Room neighbour);
@@ -243,6 +267,9 @@ namespace Gutrot
         {
             _safe -= dt;
             if (HasBurst) { _belly.Drift(dt); return; }
+            Bit = 0f;
+            BitAgain = false;
+            _bitAny = _bitReal = false;
             float pace = Mathf.Sqrt(Radius / Growth.StartRadius);
             Meal target = Aim();
             Move(dt, want, cameraYaw, pace, target);
@@ -398,7 +425,10 @@ namespace Gutrot
                 if (m.Hunt != null) AteHunters++;
                 if (m.IsGoal) { AteTooth = true; GoalRoom = room; }
                 if (m.Food.Kind == FoodKind.Glowgrub && !m.Again) AteGrub?.Invoke(m.Size);
+                _bitAny = true;
+                if (!m.Again) { Bit += m.Size; _bitReal = true; }
             }
+            BitAgain = _bitAny && !_bitReal;
         }
 
         void Gulp()
@@ -427,7 +457,7 @@ namespace Gutrot
             Vector3 aim = Quaternion.Euler(0f, cameraYaw, 0f) * Vector3.forward;
             Meal pod = NearestPod(aim);
             Vector3? mark = pod?.Position;
-            if (Mark.HasValue && Vector3.Angle(aim, new Vector3(Mark.Value.x - Position.x, 0f, Mark.Value.z - Position.z)) < MarkWidth) mark = Mark;
+            if (mark == null && Mark.HasValue && Vector3.Angle(aim, new Vector3(Mark.Value.x - Position.x, 0f, Mark.Value.z - Position.z)) < MarkWidth) mark = Mark;
             if (mark.HasValue) aim = (mark.Value - Position).normalized;
             // Just enough lift to fall onto the pod, however far it is.
             float lift = mark.HasValue ? Meadow.Gravity * 0.5f * (mark.Value - Position).magnitude / (15f * pace) : 3f;
@@ -626,7 +656,9 @@ namespace Gutrot
             _belly.Tick(dt, push, peek);
 
             float lamps = Mathf.Min(1f, Map.Count(FoodKind.Glowgrub) * 0.12f);
-            Look.Frame(Position, Radius, (0.45f + lamps + (Powers.Calm ? 0.35f : 0f)) * Lamp + _glow * 0.9f, peek);
+            float gut = (0.45f + lamps + (Powers.Calm ? 0.35f : 0f)) * Lamp * Mathf.Lerp(0.28f, 1f, Mathf.Clamp01(Fullness));
+            if (Gnawing) gut *= 0.8f + 0.2f * Mathf.Sin(Time.time * 28f);
+            Look.Frame(Position, Radius, gut + _glow * 0.9f, peek);
             Sfx.Breath(_mouth.Inhaling ? Mathf.Clamp01(_mouth.Openness) : 0f, _strain, Radius);
         }
 

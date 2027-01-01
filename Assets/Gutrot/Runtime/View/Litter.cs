@@ -65,7 +65,7 @@ namespace Gutrot
             _no -= dt;
             if (_told <= 0f) Big = Small = "";
             Hint = "";
-            var input = new MateInput { Player = _orb.Position, Radius = _orb.Radius, TopSpeed = _orb.TopSpeed, Bright = bright, Swallow = want.Swallow };
+            var input = new MateInput { Player = _orb.Position, Radius = _orb.Radius, TopSpeed = _orb.TopSpeed, Bright = bright, Swallow = want.Swallow, Peek = !calm };
             float shy = _eaten > 0 ? 2.2f : 1f;
             foreach (One k in _kept)
             {
@@ -91,8 +91,15 @@ namespace Gutrot
                 _here = Embody(m, _evening);
             }
             MateEvents e = m.Tick(dt, input);
+            if ((e & MateEvents.Trusts) != 0) ClearShots();
             if (m.Now == Littermate.Stage.Playing && m.Plays == Littermate.Game.Hide && m.Hidden >= 0 && _pods[m.Hidden] != null) e |= Pods(m);
-            if (m.Now == Littermate.Stage.Trusting || m.Now == Littermate.Stage.Playing && m.Plays == Littermate.Game.Feed) e |= Offered(m);
+            if ((e & MateEvents.Trusts) != 0) ClearShots();
+            if (m.Now == Littermate.Stage.Trusting || m.Now == Littermate.Stage.Playing && m.Plays == Littermate.Game.Feed)
+            {
+                MateEvents offered = Offered(m);
+                if ((offered & MateEvents.Trusts) != 0) ClearShots();
+                e |= offered;
+            }
             React(m, e);
             if (_here == null) return;
 
@@ -136,7 +143,17 @@ namespace Gutrot
             return MateEvents.None;
         }
 
-        void Forget() { for (int i = 0; i < _pods.Length; i++) _pods[i] = null; }
+        void Forget()
+        {
+            for (int i = 0; i < _pods.Length; i++)
+            {
+                if (_pods[i] != null && _meadow.Meals.Contains(_pods[i])) _meadow.Remove(_pods[i]);
+                _pods[i] = null;
+            }
+        }
+
+        /// <summary>A shot that was already in the air when it begins to trust you must not decide for you.</summary>
+        void ClearShots() { foreach (Meal shot in _meadow.Meals) if (shot.SpatFor > 0f) shot.SpatFor = 0f; }
 
         MateEvents Offered(Littermate m)
         {
@@ -207,6 +224,14 @@ namespace Gutrot
             }
             Debug.Log($"PILOT: littermate {one.Mate.Plays} {fate} at {_age:0} s");
             Decided?.Invoke(one.Place, fate);
+        }
+
+        /// <summary>The old one is swallowed: one that already trusts you comes along instead of being lost.</summary>
+        public void Settle()
+        {
+            if (_here == null || _here.Body == null || _here.Mate.Now != Littermate.Stage.Trusting) return;
+            if (_lantern != null) { Destroy(_lantern.gameObject); _lantern = null; }
+            End(Fate.Kept);
         }
 
         /// <summary>What it wants, over its head, and the lantern it is looking for.</summary>

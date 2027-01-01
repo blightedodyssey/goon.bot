@@ -12,6 +12,8 @@ namespace Gutrot
         /// <summary>Your light is strong enough for two.</summary>
         public bool Bright;
         public bool Swallow;
+        /// <summary>You are looking inside yourself; swallowing cannot be meant for it.</summary>
+        public bool Peek;
     }
 
     [System.Flags]
@@ -250,7 +252,7 @@ namespace Gutrot
             Trail(dt, input, d, dir, 1.6f);
             // A mouth that was already open does not count. This has to be meant.
             _letGo |= !input.Swallow && _clock > 1.5f;
-            bool eating = _letGo && input.Swallow && d < input.Radius + 5f;
+            bool eating = _letGo && input.Swallow && !input.Peek && d < input.Radius + 5f;
             Going = Mathf.Clamp01(Going + (eating ? dt / Hold : -dt * 0.7f));
             if (Going < 1f) return MateEvents.None;
             Now = Stage.Eaten;

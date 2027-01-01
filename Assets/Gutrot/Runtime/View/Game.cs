@@ -22,6 +22,7 @@ namespace Gutrot
         Litter _litter;
         int _mates;
         Evening _evening;
+        Hunger _hunger;
         static bool _storyTold, _fadeIn;
 
         Meadow _meadow;
@@ -83,6 +84,7 @@ namespace Gutrot
                 _fedAt = -old.Since;
             }
             _evening = Evening.All[_life.Evening];
+            _hunger = new Hunger(_life.Evening, old != null ? old.Hunger : Arg("-hunger", 1f));
             Ground.Shift = _evening.Shift;
             Ground.Steep = _evening.Steep;
             Ground.Water = -99f;
@@ -147,6 +149,7 @@ namespace Gutrot
             float real = Mathf.Min(Time.unscaledDeltaTime, 1f / 20f);
             Intent want = _pilot == null ? Hands.Read() : _dive != null ? _dive.Think(real) : _prelude != null ? _prelude.Think(_eye, real) : _finish != null && _finish.Ready ? _finish.Think(_eye, real) : _pilot.Think(_orb, _meadow, _eye, real);
             if (_pilot != null && _litter != null && _mates > 0 && _dive == null && _finale < 0f && (_finish == null || !_finish.Ready)) want = _litter.Think(want, _eye, real, _mates);
+            if (_pilot != null && Arg("-starve", 0f) > 0f && _meadow != null && Time.timeSinceLevelLoad > Arg("-starve", 0f)) want.Swallow = false; // For tests: watch the hunger.
 
             bool resting = _paused;
             if (want.Pause) SetPaused(!_paused);
@@ -169,7 +172,7 @@ namespace Gutrot
 
             bool finale = _finale >= 0f;
             if (finale) _finale += _paused || _dive != null ? 0f : real;
-            else if (_orb.AteTooth) { _finale = 0f; Sfx.Sting(); }
+            else if (_orb.AteTooth) { _finale = 0f; _litter?.Settle(); Sfx.Sting(); }
             if (finale && _dive == null && !_tamed && !_paused && !_orb.HasBurst && Wakes && _finale > 4.6f)
             {
                 _dive = Dive.Begin(_cam, _orb, _orb.Belly, _eye.Yaw, _seed * 31 + ++_dives, _won / 2 + _life.Evening, _orb.GoalRoom);
@@ -197,7 +200,11 @@ namespace Gutrot
             {
                 _eye.Turn(want.Look);
                 if (_prelude != null) _prelude.Push(dt); else if (_finish == null || !_finish.Done) _sky.Tick(dt);
+                _orb.Fullness = _hunger.Level;
+                _orb.Gnawing = _hunger.Gnawing;
                 _orb.Tick(dt, want, _eye.Yaw, _eye.Peek);
+                // Swallowing still counts while you look inside. The clock does not.
+                FeedHunger(_prelude != null || _finale >= 0f || _eye.Peek > 0f || _finish != null && _finish.Done ? 0f : dt);
                 if (_prelude != null) _prelude.Tick(dt, real, want);
                 if (_finish != null) { _finish.Tick(dt, want, Score()); _eye.Back = Mathf.MoveTowards(_eye.Back, _finish.Done && _finish.Still ? 2.5f : 0f, real); }
                 if (_litter != null)
@@ -219,6 +226,21 @@ namespace Gutrot
             }
             Sfx.Hum(_orb.Map, _dive != null ? 1f : _eye.Peek);
             DrawHud(real);
+        }
+
+        /// <summary>Passed 0 while you look inside, in the opening, during a finale, and after the ending begins.</summary>
+        void FeedHunger(float dt)
+        {
+            if (_pilot != null && Arg("-starve", 0f) > 0f && Time.frameCount % 300 == 0) Debug.Log($"PILOT: hunger {_hunger.Level:0.00} at {Time.timeSinceLevelLoad:0.0}, bit {_orb.Bit:0.00}, peek {_eye.Peek:0.00}, dt {dt:0.000}, meals {_orb.Map.Meals}");
+            switch (_hunger.Tick(dt, _orb.Bit, _orb.Radius, _orb.BitAgain, _orb.Map.Meals, _orb.PetalCount))
+            {
+                case HungerEvent.Warn: Sfx.Tick(1f); break;
+                case HungerEvent.GnawMeal: if (_pilot != null) Debug.Log($"PILOT: gnawed at {Time.timeSinceLevelLoad:0}, {_orb.Map.Meals} meals, {_orb.PetalCount} petals"); _orb.Gnaw(); Sfx.Chomp(_orb.Radius); Shake(0.4f); break;
+                case HungerEvent.GnawPetal: _orb.Wilt(); Sfx.Chomp(_orb.Radius); Shake(0.45f); break;
+                case HungerEvent.Starved: _orb.Burst(); break;
+            }
+            _orb.Fullness = _hunger.Level;
+            _orb.Gnawing = _hunger.Gnawing;
         }
 
         /// <summary>A belly you have beaten is the same belly until you eat more.</summary>
@@ -251,11 +273,12 @@ namespace Gutrot
         }
 
         /// <summary>Where you are, if this is a moment you could come back to.</summary>
-        void Save()
+        void Save(bool force = false)
         {
             _saveIn = 20f;
-            if (_save == null || _ended || _prelude != null || _dive != null || _finale >= 0f || _burst >= 0f || _orb.HasBurst || _orb.Map.Meals == 0 || _finish != null && _finish.Done) return;
-            var s = new SaveFile { Evening = _life.Evening, Won = _won, Bursts = _life.Bursts, Dives = _dives, Clock = _life.Clock, Base = _life.Radius, Radius = _orb.Radius, Seed = _seed, Since = Mathf.Clamp(_orb.Fresh - _fedAt, 0, 1000) };
+            if (_save == null || _ended || _prelude != null || _dive != null || _burst >= 0f || _orb.HasBurst || _finish != null && _finish.Done) return;
+            if (!force && (_finale >= 0f || _orb.Map.Meals == 0)) return;
+            var s = new SaveFile { Evening = _life.Evening, Won = _won, Bursts = _life.Bursts, Dives = _dives, Clock = _life.Clock, Base = _life.Radius, Radius = _orb.Radius, Seed = _seed, Since = Mathf.Clamp(_orb.Fresh - _fedAt, 0, 1000), Hunger = _hunger.Level };
             s.Litter = _life.Litter;
             s.Powers = System.Linq.Enumerable.ToArray(_orb.Powers.Held);
             s.Eaten = _orb.Map.Eaten;
@@ -302,7 +325,7 @@ namespace Gutrot
                 _gained = _orb.Digest(new Power(_evening.Kind, Tier.Hallowed));
                 _told = 4.5f;
             }
-            Save();
+            Save(true);
         }
 
         int Count(Fate fate) { int n = 0; foreach (int f in _life.Litter) if (f == (int)fate) n++; return n; }
@@ -345,6 +368,7 @@ namespace Gutrot
             else if (_finale >= 6f && Last) hint = Hands.Pad ? "SELECT: start again in a new world" : "R: start again in a new world";
             else if (_finish != null && _finish.Hint != "" && !_sky.Urgent) hint = _finish.Hint;
             else if (_litter != null && _litter.Hint != "" && !(_sky != null && _sky.Urgent)) hint = _litter.Hint;
+            else if (_hunger.Empty && !(_sky != null && _sky.Urgent)) hint = "your belly is eating you  ·  swallow something";
             else if (_sky != null && _sky.Hint != "") hint = _sky.Hint;
             else if (_life.Evening == 0 && _moved < 1.2f) hint = Hands.Pad ? "LEFT STICK to drift  ·  RIGHT STICK to look" : "W A S D to drift  ·  mouse to look";
             else if (_life.Evening == 0 && _orb.Swallowed < 3) hint = Hands.Pad ? "hold RIGHT TRIGGER to turn inside out" : "hold LEFT MOUSE to turn inside out";

@@ -9,7 +9,7 @@ namespace Gutrot.Tests
 
         [SetUp] public void Flat() { Ground.Shift = Vector2.zero; Ground.Steep = 1f; }
 
-        static MateInput At(Vector3 p, bool swallow = false, bool bright = true) => new MateInput { Player = p, Radius = R, TopSpeed = Top, Bright = bright, Swallow = swallow };
+        static MateInput At(Vector3 p, bool swallow = false, bool bright = true, bool peek = false) => new MateInput { Player = p, Radius = R, TopSpeed = Top, Bright = bright, Swallow = swallow, Peek = peek };
 
         /// <summary>Plays the game straight. Returns the seconds it took.</summary>
         static float Play(Littermate m, ref Vector3 you, float limit, System.Random rng)
@@ -87,6 +87,17 @@ namespace Gutrot.Tests
             MateEvents all = MateEvents.None;
             for (float t = 0f; t < 6f; t += Dt) all |= m.Tick(Dt, At(you, true));
             Assert.IsTrue((all & MateEvents.Eaten) != 0);
+        }
+
+        [Test]
+        public void LookingInsideDoesNotEatIt()
+        {
+            Littermate m = Trusting(out Vector3 you);
+            for (float t = 0f; t < 2f; t += Dt) m.Tick(Dt, At(you));
+            // Holding swallow while peeking is how you would fall in; it must not eat the littermate.
+            for (float t = 0f; t < 20f; t += Dt) m.Tick(Dt, At(you, true, true, true));
+            Assert.AreEqual(Littermate.Stage.Trusting, m.Now);
+            Assert.AreEqual(0f, m.Going);
         }
 
         [Test]
