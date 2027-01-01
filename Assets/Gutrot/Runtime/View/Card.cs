@@ -24,6 +24,8 @@ namespace Gutrot
 
         public float Width => _width;
         public float Height => _height;
+        /// <summary>Comes apart into blocks where it would hide you.</summary>
+        public void StandAside() { _mpb.SetFloat("_Part", 1f); _r.SetPropertyBlock(_mpb); }
         public bool Flipped => _flip < 0f;
 
         static Texture2D Paint(string name) =>

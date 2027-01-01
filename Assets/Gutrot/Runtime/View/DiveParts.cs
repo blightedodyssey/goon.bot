@@ -12,14 +12,21 @@ namespace Gutrot
             public DivePart Part;
             public Transform At, Mark, Halo;
             public MeshFilter Body;
+            public MeshRenderer Skin, MarkRend;
             public Mesh Cold, Hot;
+            public Card Picture, Fangs;
             public float Show, Reach, Age, Jolt;
             public OldToothRule.Mood Mood;
-            public int Seen, Hits;
+            public int Seen, Hits, Pose;
+            public Vector3 PrevAt, PrevPic, PrevFang;
+            public bool ReadyAt, ReadyPic, ReadyFang;
         }
 
         const float Hover = 0.85f;
         static readonly Color Mist = Color.Lerp(Look.Mint, Color.white, 0.55f);
+        static readonly string[] Old0 = { "oldtooth_0", "olddrop_0", "oldrib_0", "oldlamp_0" };
+        static readonly string[] Old1 = { "oldtooth_1", "olddrop_1", "oldrib_1", "oldlamp_1" };
+        static readonly string[] Old2 = { "oldtooth_2", "olddrop_2", "oldrib_2", "oldlamp_2" };
 
         readonly Dictionary<DivePart, View> _views = new Dictionary<DivePart, View>();
         readonly List<View> _gone = new List<View>();
@@ -50,11 +57,28 @@ namespace Gutrot
             foreach (View v in _views.Values) if (v.Seen != _stamp) _gone.Add(v);
             foreach (View v in _gone)
             {
+                Forget(v);
                 Object.Destroy(v.At.gameObject);
                 if (v.Mark != null) Object.Destroy(v.Mark.gameObject);
                 if (v.Halo != null) Object.Destroy(v.Halo.gameObject);
+                if (v.Picture != null) Object.Destroy(v.Picture.gameObject);
+                if (v.Fangs != null) Object.Destroy(v.Fangs.gameObject);
                 _views.Remove(v.Part);
             }
+        }
+
+        /// <summary>Drops every trail. Safe to call again.</summary>
+        public void EndTrails()
+        {
+            foreach (View v in _views.Values) Forget(v);
+        }
+
+        static void Forget(View v)
+        {
+            Smear.Untrack(v.At);
+            if (v.Picture != null) Smear.Untrack(v.Picture.transform);
+            if (v.Fangs != null) Smear.Untrack(v.Fangs.transform);
+            v.ReadyAt = v.ReadyPic = v.ReadyFang = false;
         }
 
         void Room(float dt, DiveRun run, DiveRoom room, float awake, bool here)
@@ -73,13 +97,66 @@ namespace Gutrot
 
         View Create(DivePart p)
         {
-            var v = new View { Part = p, Cold = DiveShapes.Part(p.Kind), Hot = DiveShapes.Hot(p.Kind), Show = p.Reach, Reach = p.Reach };
-            v.At = Make(p.Kind.ToString(), _parent, v.Cold, Look.Solid, p.Kind != PartKind.Pool);
+            Material body = Look.Actor != null ? Look.Actor : Look.Solid;
+            Material alarm = Look.Alarm != null ? Look.Alarm : Look.Inside;
+            var v = new View { Part = p, Cold = DiveShapes.Part(p.Kind), Hot = DiveShapes.Hot(p.Kind), Show = p.Reach, Reach = p.Reach, Pose = -1 };
+            v.At = Make(p.Kind.ToString(), _parent, v.Cold, body, p.Kind != PartKind.Pool);
             v.Body = v.At.GetComponent<MeshFilter>();
+            v.Skin = v.At.GetComponent<MeshRenderer>();
             Mesh mark = p.Kind == PartKind.Jaw || p.Kind == PartKind.Bell || p.Kind == PartKind.Fizz ? DiveShapes.Disc() : p.Kind == PartKind.Stone ? DiveShapes.Wedge() : p.Kind == PartKind.Tooth || p.Kind == PartKind.Fang || p.Kind == PartKind.Arm ? DiveShapes.Lane() : p.Kind == PartKind.Drop ? DiveShapes.Part(PartKind.Wave) : null;
-            if (mark != null) v.Mark = Make("Mark", _parent, mark, Look.Inside, false);
-            if (p.Edible || p.Kind == PartKind.Jaw || p.Kind == PartKind.Fang || p.Kind == PartKind.Lamp) v.Halo = Make("Halo", _parent, DiveShapes.Ring(p.Kind == PartKind.Jaw), Look.Inside, false);
+            if (mark != null)
+            {
+                v.Mark = Make("Mark", _parent, mark, alarm, false);
+                v.MarkRend = v.Mark.GetComponent<MeshRenderer>();
+            }
+            if (p.Edible || p.Kind == PartKind.Jaw || p.Kind == PartKind.Fang || p.Kind == PartKind.Lamp)
+                v.Halo = Make("Halo", _parent, DiveShapes.Ring(p.Kind == PartKind.Jaw), p.Kind == PartKind.Jaw ? alarm : Look.Inside, false);
+            bool arm = p.Kind == PartKind.Arm;
+            v.Picture = TryCard(BodyCard(p.Kind), arm ? 1.5f : 2.2f, !arm);
+            if (v.Picture != null) v.Skin.enabled = false;
+            if (p.Kind == PartKind.Tooth || p.Kind == PartKind.Fang || p.Kind == PartKind.Arm)
+            {
+                v.Fangs = TryCard("fangs", 1f, false);
+                if (v.Fangs != null) v.Fangs.gameObject.SetActive(false);
+            }
             return v;
+        }
+
+        static string BodyCard(PartKind kind)
+        {
+            switch (kind)
+            {
+                case PartKind.Arm: return "grabber";
+                case PartKind.Tooth:
+                case PartKind.Fang: return "oldtooth";
+                case PartKind.Drop: return "olddrop";
+                case PartKind.Maw: return "oldrib";
+                case PartKind.Lamp: return "oldlamp";
+                default: return null;
+            }
+        }
+
+        static int OldIndex(PartKind kind)
+        {
+            switch (kind)
+            {
+                case PartKind.Drop: return 1;
+                case PartKind.Maw: return 2;
+                case PartKind.Lamp: return 3;
+                default: return 0;
+            }
+        }
+
+        Card TryCard(string name, float height, bool billboard)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            if (Resources.Load<Texture2D>("Paint/" + name + "_0") == null && Resources.Load<Texture2D>("Paint/" + name + "_2") == null) return null;
+            Card c = Card.Make(name, height, Vector3.zero, false);
+            var rend = c.GetComponent<MeshRenderer>();
+            if (rend == null || !rend.enabled) { Object.Destroy(c.gameObject); return null; }
+            c.transform.SetParent(_parent, false);
+            if (!billboard) c.enabled = false;
+            return c;
         }
 
         void Draw(float dt, View v, DivePart p, DiveRoom room, RoomRule rule, float awake, bool here)
@@ -161,6 +238,91 @@ namespace Gutrot
             Place(v.At, visible, at, turn, size * awake);
             Mesh want = hot ? v.Hot : v.Cold;
             if (v.Body.sharedMesh != want) v.Body.sharedMesh = want;
+            ShowPicture(v, p, at, size, visible, rule);
+            Color tint = Look.Of(room.Kind);
+            float bulk = Mathf.Max(0.35f, p.Size);
+            if (v.Picture != null && !v.Skin.enabled)
+                Trail(v.Picture.transform, visible, dt, bulk, tint, Look.Butter, ref v.PrevPic, ref v.ReadyPic);
+            else
+                Trail(v.At, visible, dt, bulk, tint, Look.Butter, ref v.PrevAt, ref v.ReadyAt);
+            if (v.Fangs != null)
+                Trail(v.Fangs.transform, v.Fangs.gameObject.activeInHierarchy, dt, 0.6f, DiveShapes.Danger, Look.Butter, ref v.PrevFang, ref v.ReadyFang);
+        }
+
+        void ShowPicture(View v, DivePart p, Vector3 at, Vector3 size, bool visible, RoomRule rule)
+        {
+            if (v.Picture == null) return;
+            if (p.Kind == PartKind.Arm) { ShowArm(v, p, at, visible); return; }
+            int pose = PicturePose(v, p, rule);
+            if (v.Pose != pose)
+            {
+                v.Pose = pose;
+                int i = OldIndex(p.Kind);
+                v.Picture.Pose(pose == 2 ? Old2[i] : pose == 1 ? Old1[i] : Old0[i], Old2[i]);
+            }
+            v.Picture.gameObject.SetActive(visible);
+            if (!visible) return;
+            float aspect = v.Picture.Width / Mathf.Max(0.05f, v.Picture.Height);
+            float h = 2.2f * Mathf.Max(size.y, 0.12f);
+            float wide = size.y > 0.05f ? size.x / size.y : 1f;
+            float flip = v.Picture.Flipped ? -1f : 1f;
+            v.Picture.transform.localScale = new Vector3(h * aspect * wide * flip, h, 1f);
+            v.Picture.transform.localPosition = at - Vector3.up * (h * 0.5f);
+        }
+
+        static int PicturePose(View v, DivePart p, RoomRule rule)
+        {
+            var boss = rule as BossRule;
+            if (boss != null && boss.Phase >= 2) return 2;
+            if (boss != null && boss.Phase == 1) return 1;
+            if (v.Jolt > 0.05f) return 1;
+            if (p.Kind == PartKind.Maw && p.Reach > 0.5f) return 1;
+            if (p.Kind == PartKind.Fang && p.Warn > 0.5f) return 1;
+            if (p.Kind == PartKind.Tooth && rule is OldToothRule tooth)
+            {
+                if (tooth.State == OldToothRule.Mood.Charging) return 1;
+                if (p.Reach > 0.01f) return 1;
+            }
+            return 0;
+        }
+
+        /// <summary>The rib stays the length of the mesh. The picture's long side is that length, and it swaps when the arm snaps out.</summary>
+        void ShowArm(View v, DivePart p, Vector3 at, bool visible)
+        {
+            int pose = p.Reach > 0.5f ? 1 : 0;
+            if (v.Pose != pose)
+            {
+                v.Pose = pose;
+                v.Picture.Pose(pose == 1 ? "grabber_1" : "grabber_0", "grabber_2");
+            }
+            v.Picture.gameObject.SetActive(visible);
+            if (!visible) return;
+            float show = Mathf.Max(0.12f, v.Show);
+            float z0 = 0.6f * show, z1 = (DivePlan.Border - 0.1f) * show, len = Mathf.Max(0.05f, z1 - z0);
+            float aspect = v.Picture.Width / Mathf.Max(0.05f, v.Picture.Height);
+            float thick = Mathf.Min(aspect >= 1f ? len / aspect : len * aspect, 1.5f);
+            Vector3 facing = p.Facing.sqrMagnitude > 0.01f ? p.Facing : Vector3.forward;
+            v.Picture.transform.localPosition = new Vector3(at.x, 0.02f, at.z) + facing * ((z0 + z1) * 0.5f);
+            v.Picture.transform.localRotation = Quaternion.LookRotation(facing) * Quaternion.Euler(0f, -90f, 0f);
+            v.Picture.transform.localScale = new Vector3(len, thick, 1f);
+        }
+
+        void Trail(Transform t, bool live, float dt, float size, Color a, Color b, ref Vector3 prev, ref bool ready)
+        {
+            if (t == null) return;
+            if (!live) { if (ready) Smear.Untrack(t); ready = false; return; }
+            Vector3 now = t.position;
+            if (ready && dt > 1e-5f)
+            {
+                Vector3 step = now - prev;
+                if (step.sqrMagnitude <= 16f)
+                {
+                    if (step.sqrMagnitude > 4f * dt * dt) Smear.Track(t, size, a, b);
+                    else Smear.Untrack(t);
+                }
+            }
+            prev = now;
+            ready = true;
         }
 
         void Stone(View v, DivePart p, DiveRoom room, float warn, float awake, bool here, ref Vector3 at, ref Vector3 size, ref bool visible)
@@ -196,7 +358,7 @@ namespace Gutrot
 
             float lane = 0f;
             if (warn > 0f) for (lane = 1f; lane < 14f && DivePlan.Outward(p.At + p.Facing * lane, out _) < DivePlan.Wall; ) lane += 0.25f;
-            Place(v.Mark, warn > 0f && !p.Gone, room.Centre + p.At + Vector3.up * 0.1f, Quaternion.LookRotation(p.Facing),
+            PlaceLane(v, warn > 0f && !p.Gone, room.Centre + p.At + Vector3.up * 0.1f, Quaternion.LookRotation(p.Facing),
                 new Vector3((p.Size + DiveRun.Radius) * 1f, 1f, lane));
 
             if (here && p.Reach > v.Reach)
@@ -295,7 +457,7 @@ namespace Gutrot
                     turn *= Quaternion.Euler(warn > 0f ? warn * (warn >= 1f ? 38f : -22f) : stuck ? 30f : 0f, 0f, (stuck ? Mathf.Sin(time * 22f) * 5f : warn * Mathf.Sin(time * 60f) * 3f) + p.Reach * 12f);
                     float lane = 0f;
                     if (warn > 0f) for (lane = 1f; lane < 14f && DivePlan.Outward(p.At + p.Facing * lane, out _) < DivePlan.Wall; ) lane += 0.25f;
-                    Place(v.Mark, shown && warn > 0f, floor + Vector3.up * 0.1f, Quaternion.LookRotation(p.Facing), new Vector3(p.Size + DiveRun.Radius, 1f, lane));
+                    PlaceLane(v, shown && warn > 0f, floor + Vector3.up * 0.1f, Quaternion.LookRotation(p.Facing), new Vector3(p.Size + DiveRun.Radius, 1f, lane));
                     hot = warn > 0f;
                     if (shown && stuck && (int)v.Mood != 2) { Sfx.Tonk(p.Size * 1.6f); Game.Shake(0.25f * p.Size); Fx.Puff(World(at + p.Facing * p.Size), Look.Bone, 8, 0.2f, 5f); }
                     v.Mood = (OldToothRule.Mood)p.Mood;
@@ -333,7 +495,7 @@ namespace Gutrot
                     at = floor + Vector3.up * 0.1f;
                     size = new Vector3(1f, 1f, Mathf.Max(0.12f, v.Show));
                     hot = false;
-                    Place(v.Mark, shown && warn > 0f, floor + Vector3.up * 0.1f, Quaternion.LookRotation(p.Facing), new Vector3(p.Size + DiveRun.Radius, 1f, DivePlan.Wall));
+                    PlaceLane(v, shown && warn > 0f, floor + Vector3.up * 0.1f, Quaternion.LookRotation(p.Facing), new Vector3(p.Size + DiveRun.Radius, 1f, DivePlan.Wall));
                     if (shown && p.Reach > v.Reach) Sfx.Chomp(1.4f);
                     break;
                 case PartKind.Lamp:
@@ -367,11 +529,29 @@ namespace Gutrot
 
         static void Place(Transform t, bool shown, Vector3 at, Quaternion turn, Vector3 size)
         {
+            if (t == null) return;
             if (t.gameObject.activeSelf != shown) t.gameObject.SetActive(shown);
             if (!shown) return;
             t.localPosition = at;
             t.localRotation = turn;
             t.localScale = size;
+        }
+
+        /// <summary>A row of spikes. The fangs card replaces it only when its long side can be the lane and it stays inside the lane's width.</summary>
+        void PlaceLane(View v, bool shown, Vector3 at, Quaternion turn, Vector3 size)
+        {
+            Place(v.Mark, shown, at, turn, size);
+            if (v.Fangs == null) return;
+            float reach = size.z, across = size.x * 1.86f;
+            float aspect = v.Fangs.Width / Mathf.Max(0.05f, v.Fangs.Height);
+            float tall = aspect > 0.01f ? reach / aspect : 99f;
+            bool fit = shown && aspect >= 1f && reach > 0.25f && tall <= across * 1.15f && tall <= 2.2f;
+            if (v.MarkRend != null) v.MarkRend.enabled = !fit;
+            v.Fangs.gameObject.SetActive(fit);
+            if (!fit) return;
+            v.Fangs.transform.localPosition = at + turn * Vector3.forward * (reach * 0.5f) + Vector3.up * 0.02f;
+            v.Fangs.transform.localRotation = turn * Quaternion.Euler(0f, -90f, 0f);
+            v.Fangs.transform.localScale = new Vector3(reach, tall, 1f);
         }
     }
 }

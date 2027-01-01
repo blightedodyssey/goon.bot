@@ -17,6 +17,10 @@ namespace Gutrot
         public static Color Haze = Hex(0xC5D6E4), High = Hex(0x1E5EAE);
 
         public static Material Solid, Gut, Turned, Grass, TwoSided, Inside, InnerWall, OuterSkin, Collar, Petal;
+        /// <summary>Shared belly materials. Null until GutBelly loads. Belly is the room, Actor is a threat, Alarm is the floor warning.</summary>
+        public static Material Belly, Actor, Alarm;
+        /// <summary>Painted ceiling. Null keeps today's sky.</summary>
+        public static Texture BellySky0, BellySky2;
         /// <summary>Width of the painted petal for each unit of its length.</summary>
         public static float PetalShape = 1f;
 
@@ -26,6 +30,7 @@ namespace Gutrot
         static Color _Fog0 = new Color(0.74f, 0.85f, 0.93f).linear,
                      _Fog1 = new Color(0.52f, 0.34f, 0.40f).linear,
                      _Fog2 = new Color(0.14f, 0.035f, 0.028f).linear;
+        static Texture2D _white;
 
         static Color Hex(int v) => new Color((v >> 16 & 255) / 255f, (v >> 8 & 255) / 255f, (v & 255) / 255f);
 
@@ -63,6 +68,20 @@ namespace Gutrot
             Inside = new Material(soft);
             Inside.SetFloat("_Receive", 0f);
             Inside.SetFloat("_Inside", 1f);
+
+            Shader belly = Resources.Load<Shader>("GutBelly");
+            if (belly != null)
+            {
+                Belly = new Material(belly) { name = "Belly" };
+                Belly.SetFloat("_Calm", 1f);
+                Belly.SetFloat("_Receive", 1f);
+                Actor = new Material(belly) { name = "Belly actor" };
+                Actor.SetFloat("_Prop", 1f);
+                Actor.SetFloat("_Receive", 1f);
+                Alarm = new Material(belly) { name = "Alarm", renderQueue = 2450 };
+                Alarm.SetFloat("_Alarm", 1f);
+                Alarm.SetFloat("_Receive", 0f);
+            }
 
             var petal = Resources.Load<Texture2D>("Paint/petal_0");
             if (petal != null)
@@ -127,6 +146,24 @@ namespace Gutrot
             return t;
         }
 
+        static Texture2D White()
+        {
+            if (_white != null) return _white;
+            _white = new Texture2D(1, 1, TextureFormat.RGBA32, false) { name = "BellyWhite", wrapMode = TextureWrapMode.Repeat };
+            _white.SetPixel(0, 0, Color.white);
+            _white.Apply(false, true);
+            return _white;
+        }
+
+        /// <summary>A tiling belly painting, or null when that file has not arrived.</summary>
+        static Texture2D Tile(string name)
+        {
+            Texture2D t = Paint(name);
+            if (t == null) return null;
+            t.wrapMode = TextureWrapMode.Repeat;
+            return t;
+        }
+
         /// <summary>Average of the picture's lowest row, so fog is the colour of the horizon.</summary>
         static Color LowestRow(Texture2D t, Color fallback)
         {
@@ -161,6 +198,27 @@ namespace Gutrot
             Shader.SetGlobalTexture("_Ground0", FlatTex("ground_0", Rgb(0.28f, 0.44f, 0.18f)));
             Shader.SetGlobalTexture("_Ground2", FlatTex("ground_2", Rgb(0.46f, 0.12f, 0.10f)));
             Shader.SetGlobalTexture("_Meat2", FlatTex("meat_2", Rgb(0.52f, 0.14f, 0.12f)));
+
+            Texture2D floor0 = Tile("bellyfloor_0"), floor2 = Tile("bellyfloor_2");
+            Texture2D wall0 = Tile("bellywall_0"), wall2 = Tile("bellywall_2");
+            Texture2D meat = Tile("meat_2");
+            if (floor2 == null) floor2 = floor0;
+            if (floor0 == null) floor0 = floor2;
+            if (wall2 == null) wall2 = wall0;
+            if (wall0 == null) wall0 = wall2;
+            Texture2D blank = White();
+            Shader.SetGlobalTexture("_BellyFloor0", floor0 != null ? floor0 : blank);
+            Shader.SetGlobalTexture("_BellyFloor2", floor2 != null ? floor2 : blank);
+            Shader.SetGlobalTexture("_BellyWall0", wall0 != null ? wall0 : blank);
+            Shader.SetGlobalTexture("_BellyWall2", wall2 != null ? wall2 : blank);
+            Shader.SetGlobalFloat("_BellyFloorOn", floor0 != null ? 1f : 0f);
+            Shader.SetGlobalFloat("_BellyWallOn", wall0 != null ? 1f : 0f);
+            Shader.SetGlobalFloat("_BellyMeatOn", meat != null ? 1f : 0f);
+
+            BellySky0 = Paint("belly_0");
+            BellySky2 = Paint("belly_2");
+            if (BellySky0 != null) BellySky0.wrapMode = TextureWrapMode.Clamp;
+            if (BellySky2 != null) BellySky2.wrapMode = TextureWrapMode.Clamp;
         }
 
         /// <summary>The camera effects. Setup in the Editor saves these as an asset.</summary>

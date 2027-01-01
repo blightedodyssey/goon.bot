@@ -9,7 +9,7 @@ TEXTURE2D(_C); SAMPLER(sampler_C);
 CBUFFER_START(UnityPerMaterial)
     float4 _Tear;
     float4 _Pull;
-    float _HasB, _HasC, _Aspect, _Sway, _Turn, _Light;
+    float _HasB, _HasC, _Aspect, _Sway, _Turn, _Light, _Part;
 CBUFFER_END
 
 // The shared card wind. The card adds this to its local vertex; scenery scales it by height.
@@ -67,7 +67,7 @@ float2 CardTear(float2 uv)
     float along = dot(qc, dir) / h;
     float back = saturate(0.5 - 0.5 * along);
     float strength = moving * back * back;
-    const float N = 48.0;
+    const float N = 64.0;
     float2 cell = floor(q * N);
     float rnd = GutHash(float3(cell.y, floor(_Time.y * 12.0), 5.0));
     float len = (0.25 + 0.75 * rnd) * strength * 0.14;
@@ -75,7 +75,7 @@ float2 CardTear(float2 uv)
     float2 sc = floor((c + dir * len) * N);
     float2 sq = (sc + 0.5) / N;
     float2 torn = float2(sq.x / _Aspect, sq.y);
-    return len > 0.004 ? torn : uv;
+    return len > 0.022 ? torn : uv;
 }
 
 float3 CardGrade(float rot)

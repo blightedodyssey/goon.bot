@@ -15,9 +15,9 @@ namespace Gutrot
         readonly Transform[] _held = new Transform[DiveRun.MaxHeld];
         readonly List<Transform> _shots = new List<Transform>();
         readonly Transform _parent;
-        Vector3 _face = Vector3.forward;
+        Vector3 _face = Vector3.forward, _prev;
         float _stretch = 1f, _stretchSpeed, _bulge = 2f, _jelly, _pulse, _hurt;
-        bool _full;
+        bool _full, _ready;
         readonly PowerSet _powers;
         readonly Beads _beads;
 
@@ -106,6 +106,31 @@ namespace Gutrot
             }
             _beads.Tick(_powers, R, 1f);
             Shots(run);
+            Trail(dt);
+        }
+
+        /// <summary>Stops every trail this body started. Call before the dive is destroyed.</summary>
+        public void EndTrails()
+        {
+            Smear.Untrack(_at);
+            _ready = false;
+            for (int i = 0; i < _shots.Count; i++) Smear.Untrack(_shots[i]);
+        }
+
+        void Trail(float dt)
+        {
+            Vector3 now = _at.position;
+            if (_ready && dt > 1e-5f)
+            {
+                Vector3 step = now - _prev;
+                if (step.sqrMagnitude <= 16f)
+                {
+                    if (step.sqrMagnitude > 4f * dt * dt) Smear.Track(_at, DiveRun.Radius * 0.7f, Look.Skin, Look.Honey);
+                    else Smear.Untrack(_at);
+                }
+            }
+            _prev = now;
+            _ready = true;
         }
 
         void React(DiveRun run, DiveEvents e)
@@ -172,12 +197,14 @@ namespace Gutrot
                 // It went out this frame, so it hit something where it was last drawn.
                 if (!flying && t.gameObject.activeSelf) Fx.Puff(t.position, Look.Butter, 10, 0.14f, 5f);
                 if (t.gameObject.activeSelf != flying) t.gameObject.SetActive(flying);
-                if (!flying) continue;
+                if (!flying) { Smear.Untrack(t); continue; }
                 DiveShot s = run.Shots[i];
                 t.GetComponent<MeshFilter>().sharedMesh = s.Kind == FoodKind.OldTooth ? DiveShapes.Part(PartKind.Chip) : Shapes.Food(s.Kind, 0);
                 t.localPosition = s.At + Vector3.up * Hover;
                 t.localRotation = Quaternion.Euler(Time.time * 700f, Time.time * 500f, 0f);
                 t.localScale = Vector3.one * DiveRun.ShotRadius;
+                if (s.Velocity.sqrMagnitude > 4f) Smear.Track(t, DiveRun.ShotRadius * 1.4f, Look.Of(s.Kind), Look.Butter);
+                else Smear.Untrack(t);
             }
         }
     }

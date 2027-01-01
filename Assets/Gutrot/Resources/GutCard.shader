@@ -15,12 +15,18 @@ Shader "Gutrot/Card"
         _Pull ("Pull (xy card dir, z amount)", Vector) = (0, 0, 0, 0)
         _Turn ("Turn (flayed from edge)", Float) = 0
         _Light ("Light", Float) = 0
+        _Part ("Comes apart in front of you", Float) = 0
     }
     SubShader
     {
         Tags { "RenderType"="TransparentCutout" "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" }
         HLSLINCLUDE
         #include "CardCommon.hlsl"
+        #include "Between.hlsl"
+        void Part(float2 uv, float3 w)
+        {
+            if (_Part > 0.5) clip(frac(sin(dot(floor(uv * 40), float2(12.99, 78.23))) * 43758.5) - GutBetween(w, 2.4) * 1.02);
+        }
 
         struct A { float3 p : POSITION; float2 uv : TEXCOORD0; };
         ENDHLSL
@@ -49,6 +55,7 @@ Shader "Gutrot/Card"
                 if (hole) discard;
                 float4 col = CardColor(i.uv, CardTear(src));
                 clip(col.a - 0.5);
+                Part(i.uv, i.w);
                 col.rgb *= CardGrade(saturate(_GutRot));
                 if (_Light > 0.5)
                 {
@@ -69,8 +76,8 @@ Shader "Gutrot/Card"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
-            struct V { float4 p : SV_POSITION; float2 uv : TEXCOORD0; };
-            V vert(A v) { V o; o.uv = v.uv; o.p = TransformWorldToHClip(CardWorld(v.p, v.uv)); return o; }
+            struct V { float4 p : SV_POSITION; float2 uv : TEXCOORD0; float3 w : TEXCOORD1; };
+            V vert(A v) { V o; o.uv = v.uv; o.w = CardWorld(v.p, v.uv); o.p = TransformWorldToHClip(o.w); return o; }
             half4 frag(V i) : SV_Target
             {
                 bool hole;
@@ -78,6 +85,7 @@ Shader "Gutrot/Card"
                 if (hole) discard;
                 float4 col = CardColor(i.uv, CardTear(src));
                 clip(col.a - 0.5);
+                Part(i.uv, i.w);
                 return 0;
             }
             ENDHLSL
