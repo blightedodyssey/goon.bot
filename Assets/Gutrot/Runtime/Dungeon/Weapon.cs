@@ -25,27 +25,27 @@ namespace Gutrot
 
         static readonly Swing[] Ribs =
         {
-            S(0.05f, 0.09f, 0.12f, 1.85f, 120f, 3.2f, 0.05f, 1),
-            S(0.04f, 0.09f, 0.11f, 1.95f, 140f, 3.6f, 0.05f, 1),
-            S(0.07f, 0.12f, 0.16f, 2.15f, 170f, 5.0f, 0.05f, 1),
-            S(0.16f, 0.12f, 0.20f, 2.30f, 90f, 7.5f, 0.09f, 1),
-            S(0.10f, 0.08f, 0.14f, 0f, 0f, 0f, 0.05f, 0),
+            S(Feel.Rib1Wind, Feel.Rib1Live, Feel.Rib1Back, Feel.Rib1Reach, Feel.Rib1Arc, Feel.Rib1Push, Feel.Rib1Freeze, Feel.Rib1Hurt),
+            S(Feel.Rib2Wind, Feel.Rib2Live, Feel.Rib2Back, Feel.Rib2Reach, Feel.Rib2Arc, Feel.Rib2Push, Feel.Rib2Freeze, Feel.Rib2Hurt),
+            S(Feel.Rib3Wind, Feel.Rib3Live, Feel.Rib3Back, Feel.Rib3Reach, Feel.Rib3Arc, Feel.Rib3Push, Feel.Rib3Freeze, Feel.Rib3Hurt),
+            S(Feel.RibHeavyWind, Feel.RibHeavyLive, Feel.RibHeavyBack, Feel.RibHeavyReach, Feel.RibHeavyArc, Feel.RibHeavyPush, Feel.RibHeavyFreeze, Feel.RibHeavyHurt),
+            S(Feel.RibSecondWind, Feel.RibSecondLive, Feel.RibSecondBack, Feel.RibSecondReach, Feel.RibSecondArc, Feel.RibSecondPush, Feel.RibSecondFreeze, Feel.RibSecondHurt),
         };
         static readonly Swing[] Jaws =
         {
-            S(0.20f, 0.12f, 0.26f, 1.55f, 70f, 6.5f, 0.05f, 1),
-            S(0.18f, 0.12f, 0.24f, 1.60f, 80f, 7.0f, 0.05f, 1),
-            S(0.24f, 0.14f, 0.30f, 1.70f, 90f, 8.5f, 0.05f, 2),
-            S(0.32f, 0.16f, 0.36f, 1.85f, 60f, 10f, 0.09f, 2),
-            S(0.18f, 0.16f, 0.28f, 1.45f, 50f, 2f, 0.05f, 0),
+            S(Feel.Jaw1Wind, Feel.Jaw1Live, Feel.Jaw1Back, Feel.Jaw1Reach, Feel.Jaw1Arc, Feel.Jaw1Push, Feel.Jaw1Freeze, Feel.Jaw1Hurt),
+            S(Feel.Jaw2Wind, Feel.Jaw2Live, Feel.Jaw2Back, Feel.Jaw2Reach, Feel.Jaw2Arc, Feel.Jaw2Push, Feel.Jaw2Freeze, Feel.Jaw2Hurt),
+            S(Feel.Jaw3Wind, Feel.Jaw3Live, Feel.Jaw3Back, Feel.Jaw3Reach, Feel.Jaw3Arc, Feel.Jaw3Push, Feel.Jaw3Freeze, Feel.Jaw3Hurt),
+            S(Feel.JawHeavyWind, Feel.JawHeavyLive, Feel.JawHeavyBack, Feel.JawHeavyReach, Feel.JawHeavyArc, Feel.JawHeavyPush, Feel.JawHeavyFreeze, Feel.JawHeavyHurt),
+            S(Feel.JawSecondWind, Feel.JawSecondLive, Feel.JawSecondBack, Feel.JawSecondReach, Feel.JawSecondArc, Feel.JawSecondPush, Feel.JawSecondFreeze, Feel.JawSecondHurt),
         };
         static readonly Swing[] Bells =
         {
-            S(0.08f, 0.10f, 0.16f, 1.30f, 50f, 1.6f, 0.05f, 1),
-            S(0.07f, 0.10f, 0.15f, 1.35f, 55f, 1.7f, 0.05f, 1),
-            S(0.10f, 0.12f, 0.18f, 1.45f, 60f, 2.0f, 0.05f, 1),
-            S(0.20f, 0.14f, 0.22f, 1.80f, 80f, 2.4f, 0.09f, 1),
-            S(0.06f, 0.08f, 0.12f, 0f, 0f, 0f, 0.05f, 0),
+            S(Feel.Bell1Wind, Feel.Bell1Live, Feel.Bell1Back, Feel.Bell1Reach, Feel.Bell1Arc, Feel.Bell1Push, Feel.Bell1Freeze, Feel.Bell1Hurt),
+            S(Feel.Bell2Wind, Feel.Bell2Live, Feel.Bell2Back, Feel.Bell2Reach, Feel.Bell2Arc, Feel.Bell2Push, Feel.Bell2Freeze, Feel.Bell2Hurt),
+            S(Feel.Bell3Wind, Feel.Bell3Live, Feel.Bell3Back, Feel.Bell3Reach, Feel.Bell3Arc, Feel.Bell3Push, Feel.Bell3Freeze, Feel.Bell3Hurt),
+            S(Feel.BellHeavyWind, Feel.BellHeavyLive, Feel.BellHeavyBack, Feel.BellHeavyReach, Feel.BellHeavyArc, Feel.BellHeavyPush, Feel.BellHeavyFreeze, Feel.BellHeavyHurt),
+            S(Feel.BellSecondWind, Feel.BellSecondLive, Feel.BellSecondBack, Feel.BellSecondReach, Feel.BellSecondArc, Feel.BellSecondPush, Feel.BellSecondFreeze, Feel.BellSecondHurt),
         };
 
         static Swing S(float wind, float live, float back, float reach, float arc, float push, float freeze, int hurt) =>
@@ -59,7 +59,7 @@ namespace Gutrot
             return table[move];
         }
 
-        public static float Hold(WeaponKind kind) => kind == WeaponKind.Jaw ? 0.22f : kind == WeaponKind.Bell ? 0.18f : 0.16f;
+        public static float Hold(WeaponKind kind) => kind == WeaponKind.Jaw ? Feel.HoldJaw : kind == WeaponKind.Bell ? Feel.HoldBell : Feel.HoldRib;
 
         public static bool Arc(Vector2 from, Vector2 face, Vector2 to, float reach, float arc)
         {
@@ -81,7 +81,7 @@ namespace Gutrot
             ring.HookSmall = false;
             ring.HookWho = -1;
             ring.HookP = ring.Hero.P + face * 0.4f;
-            ring.HookV = face * 18f;
+            ring.HookV = face * Feel.HookSpeed;
             ring.HookAge = 0f;
             ring.Say(Note.Hook, -1, ring.HookP, face, 0f, 0.05f);
         }
@@ -93,7 +93,7 @@ namespace Gutrot
             if (!ring.HookPull)
             {
                 ring.HookP += ring.HookV * dt;
-                if (Bite(ring) || ring.HookAge > 0.45f && !ring.HookPull) { if (!ring.HookPull) ring.HookOn = false; }
+                if (Bite(ring) || ring.HookAge > Feel.HookLife && !ring.HookPull) { if (!ring.HookPull) ring.HookOn = false; }
                 return;
             }
             if (ring.HookSmall && ring.HookWho >= 0 && ring.HookWho < ring.FoeN && ring.Foes[ring.HookWho].Live)
@@ -101,8 +101,8 @@ namespace Gutrot
                 Foe f = ring.Foes[ring.HookWho];
                 Vector2 to = ring.Hero.P - f.P;
                 float m = to.magnitude;
-                if (m < 0.75f) { ring.HookOn = false; return; }
-                f.P += to / m * 15f * dt;
+                if (m < Feel.HookGrab) { ring.HookOn = false; return; }
+                f.P += to / m * Feel.HookPull * dt;
                 f.Stun = 0.12f;
                 f.P = Yard.Push(f.P, f.Radius, out _, out _);
                 ring.Foes[ring.HookWho] = f;
@@ -111,23 +111,23 @@ namespace Gutrot
             {
                 Vector2 to = ring.HookP - ring.Hero.P;
                 float m = to.magnitude;
-                if (m < 0.7f) { ring.HookOn = false; return; }
-                ring.Hero.P += to / m * 15f * dt;
+                if (m < Feel.HookHome) { ring.HookOn = false; return; }
+                ring.Hero.P += to / m * Feel.HookPull * dt;
                 ring.Hero.V = to / m * 10f;
             }
-            if (ring.HookAge > 1.3f) ring.HookOn = false;
+            if (ring.HookAge > Feel.HookMax) ring.HookOn = false;
         }
 
         static bool Bite(Ring ring)
         {
             for (int i = 0; i < Yard.Ring.Length; i++)
             {
-                if ((ring.HookP - Yard.Ring[i]).sqrMagnitude > 0.45f * 0.45f) continue;
+                if ((ring.HookP - Yard.Ring[i]).sqrMagnitude > Feel.HookBite * Feel.HookBite) continue;
                 ring.HookP = Yard.Ring[i];
                 Stick(ring, false, -1);
                 return true;
             }
-            float best = 0.7f;
+            float best = Feel.HookCatch;
             int who = -1;
             for (int i = 0; i < ring.FoeN; i++)
             {
@@ -141,7 +141,7 @@ namespace Gutrot
                 Stick(ring, small, who);
                 return true;
             }
-            Vector2 clamped = Yard.Push(ring.HookP, 0.05f, out bool hit, out _);
+            Vector2 clamped = Yard.Push(ring.HookP, Feel.HookWall, out bool hit, out _);
             if (hit || !Yard.Inside(ring.HookP.x, ring.HookP.y))
             {
                 ring.HookP = clamped;
@@ -176,7 +176,7 @@ namespace Gutrot
                     f.Stun = 0.15f;
                     f.Mode = FoeMode.Stagger;
                     Vector2 pull = ring.Hero.P - f.P;
-                    if (pull.sqrMagnitude > 0.04f) f.P += pull.normalized * 1.2f * dt;
+                    if (pull.sqrMagnitude > 0.04f) f.P += pull.normalized * Feel.JawPull * dt;
                     ring.Foes[who] = f;
                     if (pull.sqrMagnitude > 0.04f) ring.Hero.Face = -pull.normalized;
                 }
@@ -184,12 +184,12 @@ namespace Gutrot
                 {
                     if (who < ring.FoeN && ring.Foes[who].Live)
                     {
-                        ring.HurtFoe(who, ring.Hero.Face, 4.5f, 1, 0.09f, true);
+                        ring.HurtFoe(who, ring.Hero.Face, Feel.JawBitePush, 1, Feel.JawBiteFreeze, true);
                         Vector2 aim = ring.Hero.Face.sqrMagnitude > 1e-4f ? ring.Hero.Face.normalized : Vector2.up;
                         ring.ShotOn = true;
                         ring.ShotFrom = who;
                         ring.ShotP = ring.Foes[who].P;
-                        ring.ShotV = aim * 16f;
+                        ring.ShotV = aim * Feel.JawShotSpeed;
                         ring.ShotAge = 0f;
                     }
                     ring.JawWho = -1;
@@ -200,10 +200,10 @@ namespace Gutrot
             ring.ShotP += ring.ShotV * dt;
             if (ring.Hero.Open && !ring.Hero.Dead)
             {
-                float reach = Hero.Radius + 0.28f;
+                float reach = Hero.Radius + Feel.JawShotReach;
                 if ((ring.Hero.P - ring.ShotP).sqrMagnitude <= reach * reach && ring.InFront(ring.ShotP))
                 {
-                    ring.TryHitHero(ring.ShotP, 4.2f, Gullet.Bolt);
+                    ring.TryHitHero(ring.ShotP, Feel.JawShotHit, Gullet.Bolt);
                     ring.ShotOn = false;
                     return;
                 }
@@ -214,18 +214,18 @@ namespace Gutrot
                 Vector2 d = ring.Foes[i].P - ring.ShotP;
                 if (d.sqrMagnitude > (ring.Foes[i].Radius + 0.25f) * (ring.Foes[i].Radius + 0.25f)) continue;
                 Vector2 dir = d.sqrMagnitude > 1e-4f ? d.normalized : ring.ShotV.normalized;
-                ring.HurtFoe(i, dir, 5.5f, 1, 0.08f, true);
+                ring.HurtFoe(i, dir, Feel.JawShotFoe, 1, 0.08f, true);
                 ring.ShotOn = false;
                 return;
             }
-            if (ring.ShotAge > 0.7f || !Yard.Inside(ring.ShotP.x, ring.ShotP.y)) ring.ShotOn = false;
+            if (ring.ShotAge > Feel.JawShotLife || !Yard.Inside(ring.ShotP.x, ring.ShotP.y)) ring.ShotOn = false;
         }
 
         public static void Grab(Ring ring, int who)
         {
             if (ring.JawWho >= 0 || who < 0) return;
             ring.JawWho = who;
-            ring.JawT = 0.36f;
+            ring.JawT = Feel.JawGrabTime;
             ring.Hero.V *= 0.2f;
         }
     }
@@ -235,20 +235,20 @@ namespace Gutrot
     {
         public static void Drop(Ring ring, bool heavy)
         {
-            int n = heavy ? 7 : 4;
+            int n = heavy ? Feel.SporeHeavy : Feel.SporeLight;
             Vector2 face = ring.Hero.Face.sqrMagnitude > 1e-4f ? ring.Hero.Face.normalized : Vector2.up;
             Vector2 side = new Vector2(-face.y, face.x);
-            float spread = heavy ? 0.55f : 0.32f;
+            float spread = heavy ? Feel.SporeHeavySpread : Feel.SporeSpread;
             for (int i = 0; i < n; i++)
             {
-                float along = 0.7f + i * (heavy ? 0.45f : 0.55f);
+                float along = Feel.SporeStart + i * (heavy ? Feel.SporeHeavyStep : Feel.SporeStep);
                 float lateral = (i - (n - 1) * 0.5f) * spread;
                 Vector2 at = ring.Hero.P + face * along + side * lateral;
                 int who = -1;
                 for (int f = 0; f < ring.FoeN; f++)
                 {
                     if (!ring.Foes[f].Live) continue;
-                    if ((ring.Foes[f].P - at).sqrMagnitude <= (ring.Foes[f].Radius + 0.35f) * (ring.Foes[f].Radius + 0.35f)) who = f;
+                    if ((ring.Foes[f].P - at).sqrMagnitude <= (ring.Foes[f].Radius + Feel.SporeTouch) * (ring.Foes[f].Radius + Feel.SporeTouch)) who = f;
                 }
                 int slot = -1;
                 for (int s = 0; s < ring.Spores.Length; s++) if (!ring.Spores[s].On) { slot = s; break; }
@@ -272,8 +272,8 @@ namespace Gutrot
                 Spore s = ring.Spores[i];
                 s.Age += dt;
                 if (s.Who >= 0 && s.Who < ring.FoeN && ring.Foes[s.Who].Live) s.P = ring.Foes[s.Who].P;
-                else if (s.Who >= 0) { s.Who = -1; s.Age = 0.5f; }
-                if (!ring.Popping && s.Who < 0 && s.Age > 0.45f) s.Mine = true;
+                else if (s.Who >= 0) { s.Who = -1; s.Age = Feel.SporeMine + 0.05f; }
+                if (!ring.Popping && s.Who < 0 && s.Age > Feel.SporeMine) s.Mine = true;
                 ring.Spores[i] = s;
                 if (s.Mine && !ring.Popping) Mine(ring, i);
             }
@@ -288,7 +288,7 @@ namespace Gutrot
             }
             if (best < 0) { ring.Popping = false; return; }
             Pop(ring, best);
-            ring.PopIn = 0.07f;
+            ring.PopIn = Feel.SporePop;
         }
 
         static void Mine(Ring ring, int i)
@@ -297,11 +297,11 @@ namespace Gutrot
             for (int f = 0; f < ring.FoeN; f++)
             {
                 if (!ring.Foes[f].Live) continue;
-                if ((ring.Foes[f].P - p).sqrMagnitude < 0.55f * 0.55f) { Pop(ring, i); return; }
+                if ((ring.Foes[f].P - p).sqrMagnitude < Feel.SporeMineEnemy * Feel.SporeMineEnemy) { Pop(ring, i); return; }
             }
-            if ((ring.Hero.P - p).sqrMagnitude < 0.45f * 0.45f && ring.Hero.SafeLeft <= 0f)
+            if ((ring.Hero.P - p).sqrMagnitude < Feel.SporeMineHero * Feel.SporeMineHero && ring.Hero.SafeLeft <= 0f)
             {
-                if (ring.Hero.Open && ring.InFront(p) && ring.TryHitHero(p, 3.2f, Gullet.Spore))
+                if (ring.Hero.Open && ring.InFront(p) && ring.TryHitHero(p, Feel.SporeMinePush, Gullet.Spore))
                 {
                     Spore eaten = ring.Spores[i];
                     eaten.On = false;
@@ -309,7 +309,7 @@ namespace Gutrot
                     return;
                 }
                 Pop(ring, i);
-                ring.TryHitHero(p, 3.2f, Gullet.Spore);
+                ring.TryHitHero(p, Feel.SporeMinePush, Gullet.Spore);
             }
         }
 
@@ -319,15 +319,15 @@ namespace Gutrot
             Spore s = ring.Spores[i];
             s.On = false;
             ring.Spores[i] = s;
-            ring.Say(Note.Spore, s.Who, p, Vector2.up, 3.4f, 0.06f);
-            ring.Stop = Mathf.Max(ring.Stop, 0.06f);
+            ring.Say(Note.Spore, s.Who, p, Vector2.up, Feel.SporeBlastPush, Feel.SporeBlastFreeze);
+            ring.Stop = Mathf.Max(ring.Stop, Feel.SporeBlastFreeze);
             for (int f = 0; f < ring.FoeN; f++)
             {
                 if (!ring.Foes[f].Live) continue;
                 Vector2 d = ring.Foes[f].P - p;
-                if (d.sqrMagnitude > 0.85f * 0.85f) continue;
+                if (d.sqrMagnitude > Feel.SporeBlast * Feel.SporeBlast) continue;
                 Vector2 dir = d.sqrMagnitude > 1e-4f ? d.normalized : ring.Hero.Face;
-                ring.HurtFoe(f, dir, 3.4f, 1, 0.06f, true);
+                ring.HurtFoe(f, dir, Feel.SporeBlastPush, 1, Feel.SporeBlastFreeze, true);
             }
         }
     }
@@ -339,14 +339,14 @@ namespace Gutrot
         {
             if (dir.sqrMagnitude < 1e-4f) dir = Vector2.up;
             else dir.Normalize();
-            float speed = kind == Gullet.Stone ? 9.5f + power * 0.25f
-                : kind == Gullet.Jaw ? 15f
-                : kind == Gullet.Spore ? 6.2f
-                : 12f + power * 0.15f;
+            float speed = kind == Gullet.Stone ? Feel.GulpStoneSpeed + power * Feel.GulpStonePower
+                : kind == Gullet.Jaw ? Feel.GulpJawSpeed
+                : kind == Gullet.Spore ? Feel.GulpSporeSpeed
+                : Feel.GulpBoltSpeed + power * Feel.GulpBoltPower;
             ring.TossOn = true;
             ring.TossLatched = false;
             ring.TossKind = kind;
-            ring.TossP = from + dir * 0.45f;
+            ring.TossP = from + dir * Feel.GulpStart;
             ring.TossV = dir * speed;
             ring.TossPower = power;
             ring.TossAge = 0f;
@@ -371,15 +371,15 @@ namespace Gutrot
             else Bolt(ring, dt);
         }
 
-        static int HitsOf(float power) => Mathf.Max(1, Mathf.RoundToInt(power / 4.5f));
+        static int HitsOf(float power) => Mathf.Max(1, Mathf.RoundToInt(power / Feel.GulpHitStep));
 
         static void Cloud(Ring ring, float dt)
         {
-            if (ring.TossAge > 0.22f) ring.TossV = Vector2.MoveTowards(ring.TossV, Vector2.zero, 16f * dt);
+            if (ring.TossAge > Feel.CloudDrift) ring.TossV = Vector2.MoveTowards(ring.TossV, Vector2.zero, Feel.CloudDrag * dt);
             ring.TossP += ring.TossV * dt;
-            if (ring.TossAge > 1.35f) { ring.TossOn = false; return; }
-            float rad = Mathf.Lerp(0.85f, 1.85f, Mathf.Clamp01(ring.TossAge / 0.16f));
-            float slow = Mathf.Clamp(0.72f - ring.TossPower * 0.045f, 0.22f, 0.62f);
+            if (ring.TossAge > Feel.CloudLife) { ring.TossOn = false; return; }
+            float rad = Mathf.Lerp(Feel.CloudFrom, Feel.CloudTo, Mathf.Clamp01(ring.TossAge / Feel.CloudGrow));
+            float slow = Mathf.Clamp(Feel.CloudSlowBase - ring.TossPower * Feel.CloudSlowPower, Feel.CloudSlowMin, Feel.CloudSlowMax);
             float r2 = rad * rad;
             for (int i = 0; i < ring.FoeN; i++)
             {
@@ -399,7 +399,7 @@ namespace Gutrot
             for (int i = 0; i < ring.FoeN; i++)
             {
                 if (!ring.Foes[i].Live || (ring.TossMask & (1 << i)) != 0) continue;
-                float need = ring.Foes[i].Radius + 0.42f;
+                float need = ring.Foes[i].Radius + Feel.StoneRadius;
                 if (SegDist(ring.Foes[i].P, a, b) > need) continue;
                 bool first = ring.TossMask == 0;
                 ring.TossMask |= 1 << i;
@@ -407,14 +407,14 @@ namespace Gutrot
                 if (i < ring.FoeN && ring.Foes[i].Live)
                 {
                     Foe f = ring.Foes[i];
-                    f.Stun = Mathf.Max(f.Stun, 0.55f);
+                    f.Stun = Mathf.Max(f.Stun, Feel.StoneStun);
                     f.Squash = 1f;
                     ring.Foes[i] = f;
                 }
             }
             ring.TossP = b;
-            Vector2 pushed = Yard.Push(b, 0.3f, out bool wall, out _);
-            if (wall || !Yard.Inside(pushed.x, pushed.y) || ring.TossAge > 1.05f) ring.TossOn = false;
+            Vector2 pushed = Yard.Push(b, Feel.StoneWall, out bool wall, out _);
+            if (wall || !Yard.Inside(pushed.x, pushed.y) || ring.TossAge > Feel.StoneLife) ring.TossOn = false;
         }
 
         static void Jaw(Ring ring, float dt)
@@ -423,7 +423,7 @@ namespace Gutrot
             {
                 ring.TossP += ring.TossV * dt;
                 int who = -1;
-                float best = 0.62f;
+                float best = Feel.JawSearch;
                 for (int i = 0; i < ring.FoeN; i++)
                 {
                     if (!ring.Foes[i].Live) continue;
@@ -431,10 +431,10 @@ namespace Gutrot
                     if (d < best) { best = d; who = i; }
                 }
                 Vector2 dir = ring.TossV.sqrMagnitude > 1e-4f ? ring.TossV.normalized : Vector2.up;
-                Vector2 pushed = Yard.Push(ring.TossP, 0.2f, out bool wall, out _);
+                Vector2 pushed = Yard.Push(ring.TossP, Feel.JawWall, out bool wall, out _);
                 if (who < 0)
                 {
-                    if (wall || !Yard.Inside(pushed.x, pushed.y) || ring.TossAge > 0.48f) ring.TossOn = false;
+                    if (wall || !Yard.Inside(pushed.x, pushed.y) || ring.TossAge > Feel.JawFlight) ring.TossOn = false;
                     return;
                 }
                 ring.HurtFoe(who, dir, ring.TossPower * 0.65f, HitsOf(ring.TossPower), 0.06f, true, true);
@@ -448,7 +448,7 @@ namespace Gutrot
                 ring.Foes[who] = f;
                 ring.TossWho = who;
                 ring.TossLatched = true;
-                ring.TossHold = 1.2f;
+                ring.TossHold = Feel.JawHold;
                 ring.TossP = f.P;
                 return;
             }
@@ -485,14 +485,14 @@ namespace Gutrot
             for (int i = 0; i < ring.FoeN; i++)
             {
                 if (!ring.Foes[i].Live) continue;
-                float need = ring.Foes[i].Radius + 0.28f;
+                float need = ring.Foes[i].Radius + Feel.BoltHit;
                 if (SegDist(ring.Foes[i].P, a, ring.TossP) > need) continue;
                 ring.HurtFoe(i, dir, ring.TossPower, HitsOf(ring.TossPower), 0.05f, true, true);
                 ring.TossOn = false;
                 return;
             }
-            Vector2 pushed = Yard.Push(ring.TossP, 0.2f, out bool wall, out _);
-            if (wall || !Yard.Inside(pushed.x, pushed.y) || ring.TossAge > 0.6f) ring.TossOn = false;
+            Vector2 pushed = Yard.Push(ring.TossP, Feel.JawWall, out bool wall, out _);
+            if (wall || !Yard.Inside(pushed.x, pushed.y) || ring.TossAge > Feel.BoltLife) ring.TossOn = false;
         }
 
         static float SegDist(Vector2 p, Vector2 a, Vector2 b)

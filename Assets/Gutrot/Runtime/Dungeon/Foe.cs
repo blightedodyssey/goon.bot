@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Gutrot
 {
-    public enum FoeKind : byte { Nurse, Roller, Hinge }
+    public enum FoeKind : byte { Nurse, Roller, Hinge, DummyStill, DummyStrike, DummyWalk }
 
     public enum FoeMode : byte { Idle, Fold, Tell, Strike, Roll, Stagger }
 
@@ -13,10 +13,24 @@ namespace Gutrot
         public Vector2 P, V, Face, Snap, Goal;
         public int Parts, Max, HitId, Bounces;
         public float Radius, Stun, Wait, ModeT, TellDur, Threat, HealIn, Turned, Enter, Squash, Slow;
-        public bool Live, Attacking, Open, Wet, Goaling, Pinned;
+        public int Swing;
+        public bool Live, Attacking, Open, Wet, Goaling, Pinned, Bite, Immortal;
+
+        public static bool IsDummy(FoeKind kind) =>
+            kind == FoeKind.DummyStill || kind == FoeKind.DummyStrike || kind == FoeKind.DummyWalk;
 
         public static Foe Spawn(FoeKind kind, Vector2 p, int loop)
         {
+            if (IsDummy(kind))
+            {
+                return new Foe
+                {
+                    Kind = kind, P = p, Snap = p, Face = p.sqrMagnitude > 0.01f ? -p.normalized : Vector2.down,
+                    Parts = 1, Max = 1, Live = true, Slow = 1f, Immortal = true,
+                    Radius = kind == FoeKind.DummyStill ? 0.42f : kind == FoeKind.DummyStrike ? 0.58f : 0.52f,
+                    Mode = FoeMode.Idle, HealIn = 0.6f,
+                };
+            }
             int max = (kind == FoeKind.Roller ? 6 : kind == FoeKind.Nurse ? 4 : 3) + loop;
             return new Foe
             {
@@ -37,7 +51,7 @@ namespace Gutrot
             int hot = 0;
             for (int i = 0; i < ring.FoeN; i++)
             {
-                if (!ring.Foes[i].Live || ring.Foes[i].Enter > 0f) continue;
+                if (!ring.Foes[i].Live || ring.Foes[i].Enter > 0f || Foe.IsDummy(ring.Foes[i].Kind)) continue;
                 if (Busy(ring.Foes[i].Mode)) { Foe f = ring.Foes[i]; f.Attacking = true; ring.Foes[i] = f; hot++; }
             }
             for (int pass = 0; pass < 2 && hot < 2; pass++)
@@ -47,7 +61,7 @@ namespace Gutrot
                 for (int i = 0; i < ring.FoeN; i++)
                 {
                     Foe f = ring.Foes[i];
-                    if (!f.Live || f.Attacking || f.Enter > 0f) continue;
+                    if (!f.Live || f.Attacking || f.Enter > 0f || Foe.IsDummy(f.Kind)) continue;
                     if (pass == 0 && f.Kind == FoeKind.Nurse) continue;
                     float d = (f.P - ring.Hero.P).sqrMagnitude;
                     if (d < bd) { bd = d; best = i; }
@@ -65,7 +79,7 @@ namespace Gutrot
             int a = -1, c = -1;
             for (int i = 0; i < ring.FoeN; i++)
             {
-                if (!ring.Foes[i].Live || ring.Foes[i].Kind == FoeKind.Hinge || ring.Foes[i].Enter > 0f) continue;
+                if (!ring.Foes[i].Live || ring.Foes[i].Kind == FoeKind.Hinge || Foe.IsDummy(ring.Foes[i].Kind) || ring.Foes[i].Enter > 0f) continue;
                 if (ring.Foes[i].Attacking && a < 0) a = i;
                 else if (!ring.Foes[i].Attacking && c < 0) c = i;
             }
@@ -115,12 +129,78 @@ namespace Gutrot
             }
             if (f.Mode == FoeMode.Stagger) { f.Mode = f.Kind == FoeKind.Hinge ? FoeMode.Fold : FoeMode.Idle; f.Attacking = false; }
 
-            if (f.Kind == FoeKind.Nurse) Nurse(ring, i, ref f, dt);
+            if (Foe.IsDummy(f.Kind)) Dummy(ring, i, ref f, dt);
+            else if (f.Kind == FoeKind.Nurse) Nurse(ring, i, ref f, dt);
             else if (f.Kind == FoeKind.Roller) Roller(ring, i, ref f, dt);
             else Hinge(ring, i, ref f, dt);
 
             if (f.Mode != FoeMode.Roll && f.Mode != FoeMode.Strike) Slide(ring, ref f, dt, f.Mode != FoeMode.Roll);
             After(ring, i, ref f, prev);
+        }
+
+        static void Dummy(Ring ring, int self, ref Foe f, float dt)
+        {
+            if (f.Kind == FoeKind.DummyStill)
+            {
+                f.P = f.Snap;
+                f.V = Vector2.zero;
+                f.Attacking = false;
+                f.Mode = FoeMode.Idle;
+                return;
+            }
+            if (f.Kind == FoeKind.DummyStrike)
+            {
+                f.P = f.Snap;
+                f.V = Vector2.zero;
+                f.Attacking = false;
+                Vector2 to = ring.Hero.P - f.P;
+                float dist = to.magnitude;
+                if (f.Mode == FoeMode.Tell)
+                {
+                    f.ModeT -= dt;
+                    if (to.sqrMagnitude > 0.01f) f.Face = to.normalized;
+                    if (f.ModeT <= 0f)
+                    {
+                        f.Mode = FoeMode.Strike;
+                        f.ModeT = 0.12f + f.ModeT;
+                        f.Swing++;
+                        if (dist < Feel.DummyReach && Vector2.Angle(f.Face, to) <= Feel.DummyArc)
+                            ring.TryHitHero(f.P, Feel.DummyPush, Gullet.Spore, f.Swing, self);
+                    }
+                    return;
+                }
+                if (f.Mode == FoeMode.Strike)
+                {
+                    f.ModeT -= dt;
+                    if (f.ModeT <= 0f)
+                    {
+                        f.Mode = FoeMode.Idle;
+                        f.ModeT = Feel.DummyStrikeEvery - Feel.DummyTell - 0.12f + f.ModeT;
+                    }
+                    return;
+                }
+                f.Mode = FoeMode.Idle;
+                f.ModeT -= dt;
+                if (f.ModeT <= 0f)
+                {
+                    f.Mode = FoeMode.Tell;
+                    f.ModeT = Feel.DummyTell + f.ModeT;
+                    f.TellDur = Feel.DummyTell;
+                    if (to.sqrMagnitude > 0.01f) f.Face = to.normalized;
+                    ring.Say(Note.Tell, self, f.P, f.Face, 0f, 0f);
+                }
+                return;
+            }
+            f.Attacking = false;
+            f.Mode = FoeMode.Idle;
+            Vector2 away = f.P - ring.Hero.P;
+            float d = away.magnitude;
+            Vector2 radial = d > 0.05f ? away / d : Vector2.right;
+            Vector2 tangent = new Vector2(-radial.y, radial.x);
+            float pull = (d - Feel.DummyWalkRadius) * Feel.DummyWalkPull;
+            Vector2 want = tangent * Feel.DummyWalkSpeed + radial * pull;
+            f.V = want;
+            if (want.sqrMagnitude > 0.0001f) f.Face = want.normalized;
         }
 
         static void Nurse(Ring ring, int self, ref Foe f, float dt)
@@ -141,7 +221,7 @@ namespace Gutrot
                     int ally = -1, missing = 0;
                     for (int i = 0; i < ring.FoeN; i++)
                     {
-                        if (!ring.Foes[i].Live || ring.Foes[i].Kind == FoeKind.Nurse) continue;
+                        if (!ring.Foes[i].Live || ring.Foes[i].Kind == FoeKind.Nurse || Foe.IsDummy(ring.Foes[i].Kind)) continue;
                         int gap = ring.Foes[i].Max - ring.Foes[i].Parts;
                         if (gap > missing) { missing = gap; ally = i; }
                     }
@@ -158,7 +238,7 @@ namespace Gutrot
                 Wander(ring, ref f, dt);
                 return;
             }
-            if (f.Mode == FoeMode.Tell) { f.ModeT -= dt; if (f.ModeT <= 0f) Strike(ring, ref f, dist < 2.15f && Mathf.Abs(Vector2.Angle(f.Face, to)) < 70f); return; }
+            if (f.Mode == FoeMode.Tell) { f.ModeT -= dt; if (f.ModeT <= 0f) Strike(ring, self, ref f, dist < 2.15f && Mathf.Abs(Vector2.Angle(f.Face, to)) < 70f); return; }
             if (f.Mode == FoeMode.Strike) { f.ModeT -= dt; if (f.ModeT <= 0f) Rest(ref f, 0.7f); return; }
             if (f.Wait <= 0f && dist < 6.5f && ring.Hot() < 2) BeginTell(ring, self, ref f, 0.5f);
             else Wander(ring, ref f, dt);
@@ -199,7 +279,7 @@ namespace Gutrot
                 Vector2 hero = ring.Hero.P - f.P;
                 if (!ring.Hero.Dead && hero.sqrMagnitude < (f.Radius + Hero.Radius) * (f.Radius + Hero.Radius))
                 {
-                    if (ring.TryHitHero(f.P, 4.5f, Gullet.Stone))
+                    if (ring.TryHitHero(f.P, 4.5f, Gullet.Stone, f.Swing, self, false, true))
                     {
                         f.Mode = FoeMode.Stagger;
                         f.Attacking = false;
@@ -219,6 +299,8 @@ namespace Gutrot
                 if (f.ModeT <= 0f)
                 {
                     f.Mode = FoeMode.Roll;
+                    f.Swing++;
+                    f.Bite = false;
                     f.Bounces = 0;
                     f.Open = false;
                     Vector2 aim = ring.Hero.P - f.P;
@@ -243,8 +325,10 @@ namespace Gutrot
                 {
                     f.Mode = FoeMode.Strike;
                     f.ModeT = 0.12f;
+                    f.Swing++;
+                    f.Bite = true;
                     Vector2 d = ring.Hero.P - f.Snap;
-                    if (!ring.Hero.Dead && d.sqrMagnitude < 0.9f * 0.9f) ring.TryHitHero(f.P, 5f, Gullet.Jaw);
+                    if (!ring.Hero.Dead && d.sqrMagnitude < 0.9f * 0.9f) ring.TryHitHero(f.P, 5f, Gullet.Jaw, f.Swing, self, true, true);
                 }
                 return;
             }
@@ -273,11 +357,13 @@ namespace Gutrot
             ring.Say(Note.Tell, self, f.P, f.Face, 0f, 0f);
         }
 
-        static void Strike(Ring ring, ref Foe f, bool hit)
+        static void Strike(Ring ring, int self, ref Foe f, bool hit)
         {
             f.Mode = FoeMode.Strike;
             f.ModeT = 0.12f;
-            if (hit) ring.TryHitHero(f.P, 3.4f, Gullet.Spore);
+            f.Swing++;
+            f.Bite = false;
+            if (hit) ring.TryHitHero(f.P, 3.4f, Gullet.Spore, f.Swing, self, false, false);
         }
 
         static void Rest(ref Foe f, float wait)

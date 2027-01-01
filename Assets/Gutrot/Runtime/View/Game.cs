@@ -54,7 +54,7 @@ namespace Gutrot
         void Awake()
         {
             _it = this;
-            if (Arg("-dungeon", 0f) > 0f)
+            if (Arg("-dungeon", 0f) > 0f || Text("-dungeon") == "grey")
             {
                 enabled = false;
                 DungeonPlay.Begin();

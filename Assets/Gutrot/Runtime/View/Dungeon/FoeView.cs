@@ -47,7 +47,7 @@ namespace Gutrot
             _slot[who].Flash = 0.07f;
         }
 
-        static float Tall(FoeKind kind) => kind == FoeKind.Nurse ? 1.28f : kind == FoeKind.Roller ? 1.05f : 1.12f;
+        static float Tall(FoeKind kind) => kind == FoeKind.Nurse || kind == FoeKind.DummyStill ? 1.28f : kind == FoeKind.Roller || kind == FoeKind.DummyWalk ? 1.05f : 1.12f;
 
         public void Sync(Ring ring, float real, float scaled)
         {
@@ -91,7 +91,7 @@ namespace Gutrot
 
         void Dress(int i, FoeKind kind)
         {
-            string name = kind == FoeKind.Nurse ? "puffcap" : kind == FoeKind.Roller ? "pebblet" : "ribcurl";
+            string name = kind == FoeKind.Nurse || kind == FoeKind.DummyStill ? "puffcap" : kind == FoeKind.Roller || kind == FoeKind.DummyWalk ? "pebblet" : "ribcurl";
             Texture2D a = Resources.Load<Texture2D>("Paint/" + name + "_0");
             Texture2D c = Resources.Load<Texture2D>("Paint/" + name + "_2");
             if (c == null) c = a;

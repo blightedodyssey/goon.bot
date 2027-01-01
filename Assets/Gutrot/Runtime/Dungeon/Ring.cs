@@ -22,6 +22,9 @@ namespace Gutrot
         public int JawWho = -1, HookWho = -1, ShotFrom = -1, TossWho = -1, TossMask;
         public float Stop, Breath, PackIn, TradeIn = 1.2f, JawT, HookAge, ShotAge, PopIn, Scaled;
         public float MoodLeft, MoodScale = 1f, TossAge, TossPower, TossHold;
+        public int LastHitWho = -1, LastHitDamage;
+        public float LastHitDist;
+        public bool LastHitFromHero;
         public bool Waves = true, Between, Won, HookOn, HookPull, HookSmall, ShotOn, Popping, TossOn, TossLatched;
         public bool WasLight, WasRoll, WasSecond, WasSwap, WasSwallow;
         public Gullet TossKind;
@@ -71,6 +74,7 @@ namespace Gutrot
         public void Tick(DungeonWant w, float real)
         {
             float dt = real;
+            float clock = dt > 0.05f ? 0.05f : dt;
             if (Stop > 0f)
             {
                 float held = Mathf.Min(Stop, real);
@@ -88,8 +92,8 @@ namespace Gutrot
             if (dt > 0.05f) dt = 0.05f;
             Scaled = dt;
             NoteN = 0;
-            Hero.Tick(this, w, dt);
-            if (Hero.Phase == HeroPhase.Active) Melee();
+            Hero.Tick(this, w, dt, clock);
+            if (Hero.Phase == HeroPhase.Active && !Hero.Plunging) Melee();
             RibHook.Tick(this, dt);
             Jawbone.Tick(this, dt);
             SporeBell.Tick(this, dt);
@@ -111,7 +115,7 @@ namespace Gutrot
         public int Hot()
         {
             int n = 0;
-            for (int i = 0; i < FoeN; i++) if (Foes[i].Live && FoeBrain.Busy(Foes[i].Mode)) n++;
+            for (int i = 0; i < FoeN; i++) if (Foes[i].Live && !Foe.IsDummy(Foes[i].Kind) && FoeBrain.Busy(Foes[i].Mode)) n++;
             return n;
         }
 
@@ -151,12 +155,21 @@ namespace Gutrot
             return Vector2.Angle(face, to) <= Hero.Mouth;
         }
 
-        /// <summary>True when the hole ate it. False when it landed, or when he was not there to be hit.</summary>
-        public bool TryHitHero(Vector2 from, float push, Gullet kind = Gullet.Bolt)
+        /// <summary>True when the hole ate it. False when it landed, or when he was not there to be hit. A bite cannot be eaten. The same swing connects once.</summary>
+        public bool TryHitHero(Vector2 from, float push, Gullet kind = Gullet.Bolt, int swing = 0, int who = -1, bool bite = false, bool heavy = false)
         {
-            if (Hero.SafeLeft > 0f || Hero.Dead || Hero.Falling) return false;
-            if (Hero.Open && Hero.Gullet == Gullet.Empty && InFront(from))
+            bool tracked = who >= 0;
+            if (tracked && who == Hero.HurtWho && swing == Hero.HurtSwing) return false;
+            if (Hero.Dead || Hero.Falling) return false;
+            if (Hero.SafeLeft > 0f || Hero.HideLeft > 0f)
             {
+                if (tracked) { Hero.HurtWho = who; Hero.HurtSwing = swing; }
+                if (Hero.DodgeAge <= Hero.GrazeWindow) Hero.CounterLeft = Hero.CounterTime;
+                return false;
+            }
+            if (!bite && Hero.Open && Hero.Gullet == Gullet.Empty && InFront(from))
+            {
+                if (tracked) { Hero.HurtWho = who; Hero.HurtSwing = swing; }
                 if (kind == Gullet.Empty) kind = Gullet.Bolt;
                 Hero.Gullet = kind;
                 Hero.HeldPower = push;
@@ -175,25 +188,25 @@ namespace Gutrot
                 Say(Note.Swallow, (int)kind, Hero.P, dir, Hero.Perfect ? 2f : 1f, 0f);
                 return true;
             }
-            Hero.Petals--;
-            Hero.Open = false;
-            Hero.WhiffLeft = 0f;
+            if (tracked) { Hero.HurtWho = who; Hero.HurtSwing = swing; }
+            float hitDist = (from - Hero.P).magnitude;
             Vector2 away = Hero.P - from;
             if (away.sqrMagnitude < 1e-4f) away = Vector2.right;
             else away.Normalize();
-            Hero.V += away * push * 0.45f;
-            Hero.Hurt = 0.32f;
-            if (Hero.Phase == HeroPhase.Windup || Hero.Phase == HeroPhase.Active || Hero.Phase == HeroPhase.Charge)
-                Hero.Phase = HeroPhase.Idle;
-            Say(Note.Hero, -1, Hero.P, away, push, 0.07f);
-            Stop = Mathf.Max(Stop, 0.07f);
-            if (Hero.Petals <= 0) { Hero.Dead = true; Hero.Down = 0f; Hero.Open = false; }
+            Hero.Suffer(away, push, heavy);
+            LastHitWho = who;
+            LastHitDamage = 1;
+            LastHitDist = hitDist;
+            LastHitFromHero = false;
+            Say(Note.Hero, heavy ? 1 : 0, Hero.P, away, push, heavy ? 0.1f : 0.07f);
+            Stop = Mathf.Max(Stop, heavy ? 0.1f : 0.07f);
             return false;
         }
 
         public void Spit()
         {
             if (Hero.Gullet == Gullet.Empty || Hero.Dead) return;
+            Hero.ToBlast = false;
             bool perfect = Hero.Perfect;
             float mul = perfect ? 3f : 1.5f;
             float power = Mathf.Max(0.5f, Hero.HeldPower * mul);
@@ -218,6 +231,65 @@ namespace Gutrot
             Hero.V -= dir * 2.4f;
         }
 
+        /// <summary>Swallow and dodge with something inside. The meal goes straight down: everyone within 3 m, and he is thrown back 4 m.</summary>
+        public void Blast()
+        {
+            if (Hero.Gullet == Gullet.Empty || Hero.Dead) return;
+            bool perfect = Hero.Perfect;
+            float mul = perfect ? 3f : 1.5f;
+            float power = Mathf.Max(0.5f, Hero.HeldPower * mul);
+            if (Hero.Aim.sqrMagnitude > 1e-4f) Hero.Face = Hero.Aim.normalized;
+            Vector2 back = Hero.Face.sqrMagnitude > 1e-4f ? -Hero.Face.normalized : Vector2.down;
+            int hurt = Mathf.Max(1, Mathf.RoundToInt(power / 4.5f));
+            Vector2 at = Hero.P;
+            Hero.Gullet = Gullet.Empty;
+            Hero.Perfect = false;
+            Hero.Open = false;
+            Hero.WhiffLeft = 0f;
+            Hero.ToBlast = false;
+            Spits++;
+            Say(Note.Spit, perfect ? 1 : 0, at, Vector2.zero, power, 0.04f);
+            for (int i = 0; i < FoeN; i++)
+            {
+                if (!Foes[i].Live) continue;
+                Vector2 d = Foes[i].P - at;
+                if (d.magnitude > Hero.BlastRadius) continue;
+                Vector2 dir = d.sqrMagnitude > 1e-4f ? d.normalized : back;
+                HurtFoe(i, dir, power, hurt, 0.06f, true, true);
+            }
+            Hero.P = Hero.Land(at, back, Hero.BlastBack);
+            Hero.V = back * 3f;
+            Hero.Phase = HeroPhase.Recover;
+            Hero.Wind = 0f;
+            Hero.Live = 0f;
+            Hero.Back = 0.12f;
+            Hero.At = 0f;
+            Hero.Fired = true;
+            Hero.Move = -1;
+            Hero.Buf = Btn.None;
+            Hero.BufLeft = 0f;
+        }
+
+        /// <summary>The landing of a plunge. Double the light, and everyone within 2 m goes down.</summary>
+        public void Pound(int hurt)
+        {
+            for (int i = 0; i < FoeN; i++)
+            {
+                if (!Foes[i].Live) continue;
+                Vector2 d = Foes[i].P - Hero.P;
+                if (d.magnitude > Hero.PlungeRadius) continue;
+                Vector2 dir = d.sqrMagnitude > 1e-4f ? d.normalized : Hero.Face;
+                HurtFoe(i, dir, 7f, hurt, 0.08f, true, true);
+                if (i < FoeN && Foes[i].Live)
+                {
+                    Foe f = Foes[i];
+                    f.Stun = Mathf.Max(f.Stun, Hero.DownTime);
+                    f.Mode = FoeMode.Stagger;
+                    Foes[i] = f;
+                }
+            }
+        }
+
         public void Strike(int i, Vector2 dir, float push, int hurt) => HurtFoe(i, dir, push, hurt, 0.08f, true);
 
         public void HurtFoe(int i, Vector2 dir, float push, int hurt, float freeze, bool fromHero, bool knock = false)
@@ -238,12 +310,22 @@ namespace Gutrot
             f.HitId = Hero.SwingId;
             if (hurt > 0)
             {
-                f.Parts -= hurt;
+                if (fromHero && Hero.CounterLeft > 0f)
+                {
+                    hurt *= 2;
+                    Hero.CounterLeft = 0f;
+                }
+                if (!f.Immortal) f.Parts -= hurt;
                 if (fromHero) Hits++;
+                LastHitWho = i;
+                LastHitDamage = hurt;
+                LastHitDist = (Hero.P - f.P).magnitude;
+                LastHitFromHero = fromHero;
                 Say(Note.Hit, i, f.P, dir, push, freeze);
                 Stop = Mathf.Max(Stop, freeze);
             }
             f.Squash = 1f;
+            if (f.Immortal) { Foes[i] = f; return; }
             if (!rolling || knock)
             {
                 float mass = f.Kind == FoeKind.Roller ? 2.6f : f.Kind == FoeKind.Hinge ? 1.5f : 1f;
@@ -396,6 +478,7 @@ namespace Gutrot
             Hero.WhiffLeft = 0f;
             Hero.OpenFor = 0f;
             Hero.HeldPower = 0f;
+            Hero.Calm();
             TossOn = false;
             MoodLeft = 0f;
             MoodScale = 1f;

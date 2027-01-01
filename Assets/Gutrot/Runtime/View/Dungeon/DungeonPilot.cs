@@ -5,14 +5,15 @@ namespace Gutrot
     /// <summary>Fights the pit, swaps through every weapon, and logs PILOT: dungeon lines.</summary>
     public sealed class DungeonPilot
     {
-        float _time, _logIn = 1f, _toolIn, _secondIn = 1.2f, _rollIn, _hold;
+        float _time, _logIn = 1f, _toolIn, _secondIn = 1.2f, _rollIn, _hold, _blinkIn = 4.5f, _hopIn = 7f, _again = -1f, _dt;
         int _tool, _taps, _mask;
-        bool _holding, _arm;
+        bool _holding, _arm, _grazeNext, _plunged;
         const float LengthMin = 1f;
 
         public DungeonWant Think(Ring ring, float dt)
         {
             var w = new DungeonWant();
+            _dt = dt;
             _time += dt;
             _toolIn -= dt;
             if (_toolIn <= 0f) { _toolIn = 7f; _tool = (_tool + 1) % 3; }
@@ -23,7 +24,7 @@ namespace Gutrot
                 if (!_arm) { w.Swallow = false; _arm = true; }
                 else { w.Swallow = true; _arm = false; }
                 NoteWeapon(ring);
-                return w;
+                return Spice(ring, w);
             }
             _arm = false;
             WeaponKind want = (WeaponKind)_tool;
@@ -38,7 +39,7 @@ namespace Gutrot
                 float s = _time * 0.7f;
                 w.Move = Yard.ScreenMove(new Vector2(Mathf.Cos(s), Mathf.Sin(s)));
                 w.Aim = new Vector2(Mathf.Cos(s), Mathf.Sin(s));
-                return w;
+                return Spice(ring, w);
             }
             Vector2 to = ring.Foes[foe].P - ring.Hero.P;
             float dist = to.magnitude;
@@ -47,10 +48,27 @@ namespace Gutrot
             if (Mouth(ring, ref aim))
             {
                 w.Aim = aim;
-                w.Swallow = true;
-                w.Move = dist < 1.1f ? Yard.ScreenMove(new Vector2(-aim.y, aim.x)) : Yard.ScreenMove(aim);
-                NoteWeapon(ring);
-                return w;
+                bool late = false;
+                for (int i = 0; i < ring.FoeN; i++)
+                {
+                    Foe f = ring.Foes[i];
+                    if (!f.Live || f.Mode != FoeMode.Tell) continue;
+                    if (f.ModeT <= Hero.GrazeWindow && f.ModeT > 0.02f) late = true;
+                }
+                if (late && _grazeNext)
+                {
+                    _grazeNext = false;
+                    w.Roll = true;
+                    w.Move = Yard.ScreenMove(new Vector2(-aim.y, aim.x));
+                }
+                else
+                {
+                    if (late) _grazeNext = true;
+                    w.Swallow = true;
+                    w.Move = dist < 1.1f ? Yard.ScreenMove(new Vector2(-aim.y, aim.x)) : Yard.ScreenMove(aim);
+                    NoteWeapon(ring);
+                    return Spice(ring, w);
+                }
             }
             bool danger = false;
             for (int i = 0; i < ring.FoeN; i++)
@@ -65,7 +83,7 @@ namespace Gutrot
                 w.Roll = true;
                 Vector2 side = new Vector2(-aim.y, aim.x);
                 w.Move = Yard.ScreenMove(side);
-                return w;
+                return Spice(ring, w);
             }
             float reach = want == WeaponKind.Jaw ? 1.35f : want == WeaponKind.Bell ? 2.5f : 1.7f;
             if (dist > reach)
@@ -87,7 +105,55 @@ namespace Gutrot
                 else w.Light = true;
             }
             NoteWeapon(ring);
+            return Spice(ring, w);
+        }
+
+        DungeonWant Spice(Ring ring, DungeonWant w)
+        {
+            if (ring.Hero.Air <= 0f) _plunged = false;
+            if (ring.Hero.Air > 0.25f && !_plunged && ring.Hero.Gullet == Gullet.Empty)
+            {
+                w.Light = true;
+                _plunged = true;
+            }
+            if (ring.Hero.Gullet != Gullet.Empty || w.Swallow) return w;
+            Hop(ring, ref w);
+            if (_again > 0f)
+            {
+                if (_time >= _again)
+                {
+                    w.Roll = true;
+                    _again = -1f;
+                }
+                return w;
+            }
+            _blinkIn -= _dt;
+            if (_blinkIn <= 0f && ring.Hero.BlinkDry <= 0f && ring.Hero.Phase != HeroPhase.Roll && ring.Hero.Stun <= 0f)
+            {
+                _blinkIn = 6.5f;
+                w.Roll = true;
+                _again = _time + 0.18f;
+            }
             return w;
+        }
+
+        void Hop(Ring ring, ref DungeonWant w)
+        {
+            if (Yard.GreyMode || ring.Hero.Air > 0f) return;
+            _hopIn -= _dt;
+            if (_hopIn > 0f) return;
+            Vector2 lip = new Vector2(3.2f, 4.4f);
+            Vector2 off = new Vector2(3.2f, 3.05f);
+            bool high = ring.Hero.P.y >= 4.05f && ring.Hero.P.x >= 1.4f;
+            Vector2 goal = high ? off : lip;
+            if (!high && ring.Hero.P.y < 3.4f && ring.Hero.P.x > 2.2f && ring.Hero.P.x < 4.2f)
+            {
+                _hopIn = 9f;
+                return;
+            }
+            Vector2 d = goal - ring.Hero.P;
+            if (d.sqrMagnitude < 0.04f) return;
+            w.Move = Yard.ScreenMove(d.normalized);
         }
 
         public void Log(Ring ring, float ms, float length)

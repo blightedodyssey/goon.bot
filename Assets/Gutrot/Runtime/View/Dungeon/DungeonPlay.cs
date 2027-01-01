@@ -14,6 +14,8 @@ namespace Gutrot
         FoeView _foes;
         WeaponView _arms;
         ArenaView _arena;
+        GreyRoomView _greyView;
+        GreyReadout _readout;
         PetalBar _petals;
         DungeonPilot _bot;
         float _pilotFor, _real, _msSum;
@@ -24,9 +26,11 @@ namespace Gutrot
         int _shot;
         PixelText _help;
         GUIStyle _gui;
-        bool _helpOn;
+        bool _helpOn, _grey, _cardsOn;
+        Transform _cardsRoot;
         float _age;
-        const string HelpLine = "Hold right mouse or LT to swallow. Press again or heavy to spit. Left mouse attacks. Space rolls. E is the tool.";
+        const string HelpLine = "Hold right mouse to swallow, again to spit. Swallow and dodge blasts down. Space dodges, twice blinks. Attack in the air plunges.";
+        const string GreyLine = "F1 boxes/cards  F2 roller  F3 nurse  F4 hinge  F5 clear  F6 camera  R restart.  Right mouse swallows, Space dodges.";
 
         public static void Begin()
         {
@@ -39,6 +43,8 @@ namespace Gutrot
             int seed = (int)DungeonHands.Arg("-seed", (EnvironmentTick() & 0xffff));
             if (seed == 0) seed = 1;
             _pilotFor = DungeonHands.Arg("-pilot", 0f);
+            _grey = DungeonHands.Text("-dungeon") == "grey";
+            Yard.Use(_grey ? YardLayout.Grey : YardLayout.Arena);
             var camGo = new GameObject("Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
             camGo.AddComponent<AudioListener>();
@@ -51,19 +57,49 @@ namespace Gutrot
             Fx.Build(transform);
             Fx.EnterDungeon();
             Sfx.Build(transform);
-            _ring = new Ring(seed);
-            _arena = gameObject.AddComponent<ArenaView>();
-            _arena.Build();
-            _arena.Bind(_ring);
-            _eye.Bind(_arena.Room);
-            _hero = gameObject.AddComponent<HeroView>();
+            _ring = new Ring(seed, !_grey);
+            if (_grey)
+            {
+                Grey.Start(_ring);
+                _greyView = gameObject.AddComponent<GreyRoomView>();
+                _greyView.Build();
+                _greyView.Bind(_ring);
+                _eye.Bind(null);
+            }
+            else
+            {
+                _arena = gameObject.AddComponent<ArenaView>();
+                _arena.Build();
+                _arena.Bind(_ring);
+                _eye.Bind(_arena.Room);
+            }
+            Transform cardParent = transform;
+            if (_grey)
+            {
+                var cards = new GameObject("Cards");
+                cards.transform.SetParent(transform, false);
+                cards.SetActive(false);
+                _cardsRoot = cards.transform;
+                cardParent = _cardsRoot;
+            }
+            _hero = cardParent.gameObject.AddComponent<HeroView>();
             _hero.Build();
-            _foes = gameObject.AddComponent<FoeView>();
+            _foes = cardParent.gameObject.AddComponent<FoeView>();
             _foes.Build();
-            _arms = gameObject.AddComponent<WeaponView>();
+            _arms = cardParent.gameObject.AddComponent<WeaponView>();
             _arms.Build();
-            _petals = camGo.AddComponent<PetalBar>();
-            _petals.Build();
+            if (!_grey)
+            {
+                _petals = camGo.AddComponent<PetalBar>();
+                _petals.Build();
+            }
+            else
+            {
+                var read = new GameObject("GreyReadout");
+                read.transform.SetParent(transform, false);
+                _readout = read.AddComponent<GreyReadout>();
+                _readout.Bind(_ring, _eye);
+            }
             HelpBuild();
             if (_pilotFor > 0f)
             {
@@ -97,14 +133,19 @@ namespace Gutrot
             _msSum += _real * 1000f;
             _frames++;
             DungeonWant want = _bot != null ? _bot.Think(_ring, _real) : DungeonHands.Read(_eye.Cam, _ring.Hero.P, _ring.Hero.Feet);
+            Keyboard key = Keyboard.current;
+            if (_grey && key != null) GreyKeys(key);
             _ring.Tick(want, _real);
-            _hero.Sync(_ring, _real, _ring.Scaled);
-            _foes.Sync(_ring, _real, _ring.Scaled);
-            _arms.Sync(_ring);
-            _petals.Sync(_ring.Hero.Petals);
+            if (!_grey || _cardsOn)
+            {
+                _hero.Sync(_ring, _real, _ring.Scaled);
+                _foes.Sync(_ring, _real, _ring.Scaled);
+                _arms.Sync(_ring);
+            }
+            if (_petals != null) _petals.Sync(_ring.Hero.Petals);
+            if (_grey) _greyView.Sync(_ring, _real, _ring.Scaled);
             Feel();
             if (_bot != null) _bot.Log(_ring, (float)(_msSum / Mathf.Max(1, _frames)), _pilotFor);
-            var key = Keyboard.current;
             if (key != null && key.f10Key.wasPressedThisFrame) Application.Quit();
         }
 
@@ -119,6 +160,26 @@ namespace Gutrot
                     _nextShot = _shotClock + _every;
                     SaveShot();
                 }
+            }
+        }
+
+        void GreyKeys(Keyboard key)
+        {
+            if (key.f1Key.wasPressedThisFrame)
+            {
+                _cardsOn = !_cardsOn;
+                _cardsRoot.gameObject.SetActive(_cardsOn);
+                _greyView.SetActors(!_cardsOn);
+            }
+            if (key.f2Key.wasPressedThisFrame) Grey.AddReal(_ring, FoeKind.Roller);
+            if (key.f3Key.wasPressedThisFrame) Grey.AddReal(_ring, FoeKind.Nurse);
+            if (key.f4Key.wasPressedThisFrame) Grey.AddReal(_ring, FoeKind.Hinge);
+            if (key.f5Key.wasPressedThisFrame) Grey.Clear(_ring);
+            if (key.f6Key.wasPressedThisFrame) _eye.CycleSize();
+            if (key.rKey.wasPressedThisFrame)
+            {
+                Grey.Reset(_ring);
+                _eye.Snap();
             }
         }
 
@@ -162,7 +223,7 @@ namespace Gutrot
             if (_age <= 20f)
             {
                 if (_helpOn) return;
-                _help.Text = HelpLine;
+                _help.Text = _grey ? GreyLine : HelpLine;
                 _helpOn = true;
             }
             else if (_helpOn)
@@ -180,7 +241,7 @@ namespace Gutrot
                 _gui = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontSize = 16 };
                 _gui.normal.textColor = Look.Butter;
             }
-            GUI.Label(new Rect(0f, 12f, Screen.width, 32f), HelpLine, _gui);
+            GUI.Label(new Rect(0f, 12f, Screen.width, 32f), _grey ? GreyLine : HelpLine, _gui);
         }
 
         void Feel()
@@ -263,6 +324,9 @@ namespace Gutrot
             FoeKind kind = _ring.Foes[who].Kind;
             if (kind == FoeKind.Nurse) return Look.Plum;
             if (kind == FoeKind.Roller) return Look.Slate;
+            if (kind == FoeKind.DummyStill) return Look.Ash;
+            if (kind == FoeKind.DummyStrike) return Look.Flesh;
+            if (kind == FoeKind.DummyWalk) return Look.Mint;
             return Look.Bone;
         }
 
