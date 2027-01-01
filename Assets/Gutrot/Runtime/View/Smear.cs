@@ -9,7 +9,7 @@ namespace Gutrot
     {
         public const int Pool = 6000;
         const int Tracks = 48;
-        const float MinSpeed = 0.4f;
+        const float MinSpeed = 2f;
         const int Across = 9;
 
         struct Trail
@@ -157,7 +157,7 @@ namespace Gutrot
                     Vector3 side = Vector3.Cross(Vector3.up, dir);
                     if (side.sqrMagnitude < 1e-6f) side = Vector3.right;
                     side.Normalize();
-                    float gap = Mathf.Lerp(0.045f, 0.07f, rot);
+                    float gap = Mathf.Lerp(0.045f, 0.07f, rot) * Mathf.Clamp(tr.Size, 0.25f, 1.5f); // Small things leave small, tight trails.
                     float travel = 0f;
                     int guard = 0;
                     while (travel + gap < dist && guard < 16)

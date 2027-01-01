@@ -6,7 +6,7 @@ namespace Gutrot
     /// <summary>The player: glides, turns inside out, swallows and spits.</summary>
     public sealed class Orb : MonoBehaviour
     {
-        sealed class Falling { public Transform At; public Vector3 From; public Room Room; public float Clock, Size; public FoodKind Kind; public bool Landed; }
+        sealed class Falling { public Transform At; public Meal Meal; public Vector3 From; public Room Room; public float Clock, Size; public FoodKind Kind; public bool Landed; }
 
         const float FallTime = 0.42f;
 
@@ -94,6 +94,7 @@ namespace Gutrot
         {
             HasBurst = true;
             Velocity = Vector3.zero;
+            Smear.Untrack(transform);
             _belly.Scatter(Radius);
             _skin.gameObject.SetActive(false);
             _shadow.gameObject.SetActive(false);
@@ -188,6 +189,7 @@ namespace Gutrot
         {
             meadow.Bite = Bitten;
             _meadow = meadow;
+            meadow.SetOrb(transform);
             Map = new BellyMap(seed);
             _body = new GameObject("Body").transform;
             _body.SetParent(transform, false);
@@ -381,8 +383,10 @@ namespace Gutrot
                 float delay = FallTime * 0.92f + _falling.Count * 0.05f;
                 _belly.Show(room, delay);
                 _belly.Redraw(neighbour);
-                _falling.Add(new Falling { At = m.At, From = (m.Position - Position) / Radius, Room = room, Size = m.Size, Kind = m.Food.Kind });
+                _falling.Add(new Falling { At = m.At, Meal = m, From = (m.Position - Position) / Radius, Room = room, Size = m.Size, Kind = m.Food.Kind });
                 _meadow.Meals.Remove(m);
+                Smear.Untrack(m.At);
+                m.TrailOn = false;
                 m.At.SetParent(transform, true);
                 var r = m.At.GetComponent<MeshRenderer>();
                 r.sharedMaterial = m.Hunt != null ? Look.Turned : Look.Inside;
@@ -568,6 +572,7 @@ namespace Gutrot
                 f.At.position = Position + at * Radius;
                 f.At.localScale = Vector3.one * Mathf.Lerp(Mathf.Min(f.Size, Radius * 0.75f), _belly.RoomSize * 0.5f, ease);
                 f.At.Rotate(0f, 500f * dt, 0f);
+                if (f.Meal != null && f.Meal.Card != null) f.Meal.Card.SwallowedTick(dt, f.Meal);
                 if (t < 1f) continue;
                 Sfx.Land(f.Kind, Map.Rooms.Count);
                 Destroy(f.At.gameObject);
@@ -624,5 +629,7 @@ namespace Gutrot
             Look.Frame(Position, Radius, (0.45f + lamps + (Powers.Calm ? 0.35f : 0f)) * Lamp + _glow * 0.9f, peek);
             Sfx.Breath(_mouth.Inhaling ? Mathf.Clamp01(_mouth.Openness) : 0f, _strain, Radius);
         }
+
+        void OnDestroy() { Smear.Untrack(transform); }
     }
 }

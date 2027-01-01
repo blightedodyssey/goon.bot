@@ -10,6 +10,8 @@ namespace Gutrot
         public bool Again;
         public Morsel Food;
         public Transform At;
+        /// <summary>The painted meal card, a child of At. Null when its picture is missing and the mesh stands in.</summary>
+        public Card Card;
         public Vector3 Position, Velocity;
         public float Spin, Strain, SpatFor, NextHop, Stunned, Appear = 1f;
         public bool IsPod, Loose, Inhaled, IsGoal;
@@ -24,6 +26,7 @@ namespace Gutrot
         public bool Limp => Hunt != null && (Stunned > 0f || Hunt.State == Hunter.Mood.Tired);
         public float Size => Food.Size;
         public float RestHeight => Food.Size * (IsPod ? 0.95f : 0.8f);
+        internal bool TrailOn;
     }
 
     /// <summary>The clearing: ground, grass, horizon and everything edible in it.</summary>
@@ -32,6 +35,8 @@ namespace Gutrot
         public const float Gravity = 17f;
         public static readonly Vector3 Start = new Vector3(0f, 0f, -40f);
         static readonly Vector3 ToothSpot = new Vector3(0f, 0f, 14f);
+        static readonly int RotId = Shader.PropertyToID("_GutRot");
+        static readonly Color HuntRed = new Color(0.78f, 0.10f, 0.08f), HuntBlack = new Color(0.03f, 0.015f, 0.018f);
 
         /// <summary>How many hunters there may be at once.</summary>
         public int Menace;
@@ -47,6 +52,8 @@ namespace Gutrot
         Vector3 _prey;
         float _quick;
         Mesh _maw;
+        Transform _orbAt;
+        float _orbWide = 0.5f;
 
         /// <summary>How fast hunters make up their minds about you.</summary>
         public float Hush = 1f;
@@ -72,31 +79,15 @@ namespace Gutrot
             _rng = new System.Random(seed);
             _pod = Model("Pod", 0) ?? Shapes.Pod();
             Solid("Ground", GroundMesh(evening.Soil), Look.Solid, false);
-            Solid("Grass", GrassMesh(), Look.Grass, false);
-            TallGrass();
-            Mesh beast = Model("Beast", 0);
-            if (beast != null && !bare)
+            KeepFoodStream(out List<Vector3> thickets, out List<float> thicketScales);
+            if (bare)
             {
-                Transform b = Solid("Beast", beast, Look.Solid, false);
-                b.position = new Vector3(10f, -3f, 104f);
-                b.localScale = Vector3.one * 1.3f;
+                MakeScenery(seed, true, thickets, thicketScales);
+                return;
             }
-            Mesh rib = Model("Rib", 0) ?? Shapes.Rib();
-            for (int i = 0; i < 11; i++)
-            {
-                float a = i * Mathf.PI * 2f / 11f + F(-0.15f, 0.15f);
-                var at = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * F(60f, 70f);
-                at.y = Ground.Height(at) - 2f;
-                Transform t = Solid("Rib", rib, Look.Solid, false);
-                t.position = at;
-                t.rotation = Quaternion.LookRotation(-new Vector3(at.x, 0f, at.z)) * Quaternion.Euler(0f, F(-25f, 25f), F(-8f, 8f));
-                t.localScale = Vector3.one * F(14f, 24f);
-            }
-
-            if (bare) return;
             if (!evening.Kin)
             {
-                Goal = Spawn(new Morsel(evening.Kind, evening.GoalSize), ToothSpot);
+                Goal = SpawnAt(new Morsel(evening.Kind, evening.GoalSize), ToothSpot, GoalPicture(evening));
                 Goal.IsGoal = true;
                 Goal.Tough = evening.Tough;
                 Goal.At.rotation = Quaternion.Euler(0f, 180f, 0f);
@@ -124,10 +115,88 @@ namespace Gutrot
             // Something to eat in front of you from the first second.
             for (int i = 0; i < 7; i++)
                 Spawn(new Morsel((FoodKind)(i % 6), 0.2f + i * 0.02f), Start + new Vector3(F(-1.2f, 1.2f), 0f, 2.2f + i * 0.9f));
+
+            MakeScenery(seed, false, thickets, thicketScales);
         }
+
+        /// <summary>Same _rng draws as the old grass, tall grass and rib arches, so food lands exactly where it did.</summary>
+        void KeepFoodStream(out List<Vector3> thickets, out List<float> thicketScales)
+        {
+            thickets = new List<Vector3>();
+            thicketScales = new List<float>();
+            for (int i = 0; i < 30000; i++)
+            {
+                float a = F(0f, 6.28f), d = Mathf.Sqrt(F(0f, 1f)) * (Ground.Edge + 2f);
+                var at = new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
+                float thick = Mathf.PerlinNoise(at.x * 0.12f + 70f, at.z * 0.12f + 70f);
+                if (thick < F(0.12f, 0.55f)) continue;
+                for (int b = 0; b < 3; b++)
+                {
+                    F(0.16f, 0.5f); F(0f, 6.28f); F(0.02f, 0.16f);
+                    F(-0.1f, 0.1f); F(-0.1f, 0.1f); F(0.1f, 0.6f);
+                }
+            }
+            for (int i = 0; i < 2200; i++)
+            {
+                float a = F(0f, 6.28f), d = Mathf.Sqrt(F(0f, 1f)) * (Ground.Edge + 6f);
+                var at = new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
+                float patch = Mathf.PerlinNoise(at.x * 0.06f + 20f, at.z * 0.06f + 50f) + Mathf.Clamp01((d - Ground.Edge + 8f) / 8f) * 0.5f;
+                if (patch < 0.6f || _bare && d < 32f || Vector3.Distance(at, Start) < 7f || Vector3.Distance(at, ToothSpot) < 9f) continue;
+                Mesh m = Model("GrassTall", _rng.Next(4));
+                if (m == null) break;
+                thickets.Add(at);
+                F(-6f, 6f); F(0f, 360f); F(-6f, 6f);
+                thicketScales.Add(F(0.6f, 1.15f));
+            }
+            for (int i = 0; i < 11; i++)
+            {
+                F(-0.15f, 0.15f); F(60f, 70f); F(-25f, 25f); F(-8f, 8f); F(14f, 24f);
+            }
+        }
+
+        void MakeScenery(int seed, bool bare, List<Vector3> thickets, List<float> thicketScales)
+        {
+            var sc = new GameObject("Scenery").AddComponent<Scenery>();
+            sc.transform.SetParent(transform, false);
+            sc.Build(seed, bare, ToothSpot, Meals, thickets, thicketScales);
+        }
+
+        /// <summary>The orb's transform, tracked from Meadow.Tick so the showcase keeps its own tracking.</summary>
+        public void SetOrb(Transform orb) { _orbAt = orb; }
 
         static float Far(Vector3 p) => Mathf.Clamp01(Mathf.Pow(Vector3.Distance(p, Start) / 82f, 1.15f));
         float F(float a, float b) => a + (float)_rng.NextDouble() * (b - a);
+
+        static string PictureOf(FoodKind kind)
+        {
+            switch (kind)
+            {
+                case FoodKind.Puffcap: return "puffcap";
+                case FoodKind.Pebblet: return "pebblet";
+                case FoodKind.Dewbead: return "dewbead";
+                case FoodKind.Ribcurl: return "ribcurl";
+                case FoodKind.Thornbud: return "thornbud";
+                case FoodKind.Glowgrub: return "glowgrub";
+                case FoodKind.OldTooth: return "oldtooth";
+                case FoodKind.Tidebell: return "tidebell";
+                case FoodKind.Sneezel: return "sneezel";
+                case FoodKind.Hushmoth: return "hushmoth";
+                default: return "puffcap";
+            }
+        }
+
+        static string GoalPicture(Evening e)
+        {
+            if (e.Kin) return PictureOf(e.Kind);
+            switch (e.Kind)
+            {
+                case FoodKind.OldTooth: return "oldtooth";
+                case FoodKind.Dewbead: return "olddrop";
+                case FoodKind.Ribcurl: return "oldrib";
+                case FoodKind.Glowgrub: return "oldlamp";
+                default: return PictureOf(e.Kind);
+            }
+        }
 
         FoodKind Pick()
         {
@@ -168,7 +237,9 @@ namespace Gutrot
             return m;
         }
 
-        public Meal Spawn(Morsel food, Vector3 where)
+        public Meal Spawn(Morsel food, Vector3 where) => SpawnAt(food, where, null);
+
+        Meal SpawnAt(Morsel food, Vector3 where, string picture)
         {
             var meal = new Meal { Food = food, Seed = _rng.Next(), NextHop = F(0.5f, 3f) };
             meal.At = Solid(food.Kind.ToString(), MeshFor(food.Kind, meal.Seed), Look.Solid, true);
@@ -177,7 +248,10 @@ namespace Gutrot
             meal.At.position = where;
             meal.At.rotation = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, Ground.Normal(where), 0.7f)) * Quaternion.Euler(0f, FacingStart(where) + F(-65f, 65f), 0f);
             meal.At.localScale = Vector3.one * food.Size;
+            meal.Card = Card.MakeMeal(meal.At, picture ?? PictureOf(food.Kind), 2f, false);
+            if (meal.Card != null) meal.At.GetComponent<MeshRenderer>().enabled = false;
             Meals.Add(meal);
+            meal.Card?.MealTick(0f, meal, Vector3.zero);
             return meal;
         }
 
@@ -195,7 +269,7 @@ namespace Gutrot
 
         void SpawnPod(Vector3 where, float size)
         {
-            Meal pod = Spawn(new Morsel(FoodKind.Thornbud, size), where);
+            Meal pod = SpawnAt(new Morsel(FoodKind.Thornbud, size), where, "pod");
             pod.IsPod = true;
             pod.At.name = "Pod";
             pod.At.GetComponent<MeshFilter>().sharedMesh = _pod;
@@ -206,6 +280,8 @@ namespace Gutrot
         public void Remove(Meal meal)
         {
             Meals.Remove(meal);
+            if (meal.At != null) Smear.Untrack(meal.At);
+            meal.TrailOn = false;
             Destroy(meal.At.gameObject);
         }
 
@@ -313,6 +389,8 @@ namespace Gutrot
         {
             _prey = orbVelocity;
             _quick = orbSpeed;
+            _orbWide = orbRadius;
+            TrackOrb();
             Haunt(dt, orb, fits);
             // From the second evening on, the old ones do not lie still once you could eat them.
             if (Goal != null && Goal.Hunt == null && Evening.Tough > 0 && Menace > 0 && Goal.Size <= Jaw && (Goal.Position - orb).magnitude < 16f) Wake(Goal);
@@ -356,7 +434,52 @@ namespace Gutrot
                 m.At.position = m.Position + shiver;
                 float s = m.Size * m.Appear;
                 m.At.localScale = new Vector3(s / Mathf.Sqrt(breathe), s * breathe, s / Mathf.Sqrt(breathe));
+                if (m.Card != null) m.Card.MealTick(dt, m, orb);
+                TrackMeal(m);
                 m.Inhaled = false;
+            }
+        }
+
+        void TrackOrb()
+        {
+            if (_orbAt == null) return;
+            float rot = Mathf.Clamp01(Shader.GetGlobalFloat(RotId));
+            Color a, b; float size;
+            if (rot < 0.25f) { a = new Color(0.72f, 0.52f, 1f); b = new Color(0.96f, 0.84f, 1f); size = 1.05f; }
+            else if (rot < 0.65f) { a = new Color(0.62f, 0.38f, 0.78f); b = new Color(0.88f, 0.55f, 0.62f); size = 0.85f; }
+            else if (rot < 0.9f) { a = new Color(0.68f, 0.08f, 0.05f); b = Look.Bone; size = 1.0f; }
+            else { a = new Color(0.72f, 0.05f, 0.04f); b = Look.Bone; size = 1.3f; }
+            Smear.Track(_orbAt, size * _orbWide * 0.67f, a, b);
+        }
+
+        void TrackMeal(Meal m)
+        {
+            bool on = false;
+            Color a = default, b = default;
+            float size = 0f;
+            if (m.Hunt != null)
+            {
+                Hunter.Mood mood = m.Hunt.State;
+                if (mood == Hunter.Mood.Stalking || mood == Hunter.Mood.Lunging)
+                {
+                    on = true; a = HuntRed; b = HuntBlack;
+                    size = Mathf.Clamp(m.Size * 0.85f, 0.3f, 1.4f);
+                }
+            }
+            else if (!m.Inhaled && (m.SpatFor > 0f || m.Loose))
+            {
+                on = true; a = Look.Of(m.Food.Kind); b = a;
+                size = Mathf.Clamp(m.Size * 0.85f, 0.16f, 1.2f);
+            }
+            if (on)
+            {
+                Smear.Track(m.At, size, a, b);
+                m.TrailOn = true;
+            }
+            else if (m.TrailOn)
+            {
+                Smear.Untrack(m.At);
+                m.TrailOn = false;
             }
         }
 
@@ -396,23 +519,10 @@ namespace Gutrot
             return go.transform;
         }
 
-        /// <summary>Thickets of towering blades, thinner near the start and around the tooth so the view stays open.</summary>
-        void TallGrass()
+        void OnDestroy()
         {
-            for (int i = 0; i < 2200; i++)
-            {
-                float a = F(0f, 6.28f), d = Mathf.Sqrt(F(0f, 1f)) * (Ground.Edge + 6f);
-                var at = new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
-                float patch = Mathf.PerlinNoise(at.x * 0.06f + 20f, at.z * 0.06f + 50f) + Mathf.Clamp01((d - Ground.Edge + 8f) / 8f) * 0.5f;
-                if (patch < 0.6f || _bare && d < 32f || Vector3.Distance(at, Start) < 7f || Vector3.Distance(at, ToothSpot) < 9f) continue;
-                Mesh m = Model("GrassTall", _rng.Next(4));
-                if (m == null) return;
-                at.y = Ground.Height(at) - 0.05f;
-                Transform t = Solid("Tall grass", m, Look.Grass, false);
-                t.position = at;
-                t.rotation = Quaternion.Euler(F(-6f, 6f), F(0f, 360f), F(-6f, 6f));
-                t.localScale = Vector3.one * F(0.6f, 1.15f);
-            }
+            if (_orbAt != null) Smear.Untrack(_orbAt);
+            for (int i = 0; i < Meals.Count; i++) if (Meals[i].At != null) Smear.Untrack(Meals[i].At);
         }
 
         static Mesh GroundMesh(Color soil)
@@ -441,38 +551,6 @@ namespace Gutrot
             var m = new Mesh { name = "Ground" };
             m.SetVertices(k); m.SetColors(c); m.SetTriangles(t, 0);
             m.RecalculateNormals(); m.RecalculateBounds();
-            return m;
-        }
-
-        Mesh GrassMesh()
-        {
-            var p = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var uv = new List<Vector2>(); var t = new List<int>();
-            for (int i = 0; i < 30000; i++)
-            {
-                float a = F(0f, 6.28f), d = Mathf.Sqrt(F(0f, 1f)) * (Ground.Edge + 2f);
-                var at = new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
-                float thick = Mathf.PerlinNoise(at.x * 0.12f + 70f, at.z * 0.12f + 70f);
-                if (thick < F(0.12f, 0.55f)) continue;
-                at.y = Ground.Height(at);
-                Vector3 up = Ground.Normal(at);
-                for (int b = 0; b < 3; b++)
-                {
-                    float h = F(0.16f, 0.5f) * (0.5f + thick), turn = F(0f, 6.28f);
-                    var side = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn));
-                    Vector3 foot = at + side * F(0.02f, 0.16f);
-                    var lean = new Vector3(F(-0.1f, 0.1f), h, F(-0.1f, 0.1f));
-                    int s = p.Count;
-                    p.Add(foot - side * 0.028f); p.Add(foot + side * 0.028f); p.Add(foot + lean);
-                    Color low = MeshKit.Tone(Look.MossDeep), top = MeshKit.Tone(Color.Lerp(Look.Moss, Look.Leaf, F(0.1f, 0.6f)));
-                    c.Add(low); c.Add(low); c.Add(top);
-                    for (int q = 0; q < 3; q++) n.Add(up);
-                    uv.Add(Vector2.zero); uv.Add(Vector2.zero); uv.Add(Vector2.up);
-                    t.Add(s); t.Add(s + 1); t.Add(s + 2);
-                }
-            }
-            var m = new Mesh { name = "Grass", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            m.SetVertices(p); m.SetNormals(n); m.SetColors(c); m.SetUVs(0, uv); m.SetTriangles(t, 0);
-            m.RecalculateBounds();
             return m;
         }
     }

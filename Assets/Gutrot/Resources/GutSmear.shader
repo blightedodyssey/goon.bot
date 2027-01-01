@@ -12,6 +12,8 @@ Shader "Gutrot/Smear"
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            float4 _GutOrb;
+            #include "Between.hlsl"
             float _GutRot;
 
             struct A
@@ -53,6 +55,7 @@ Shader "Gutrot/Smear"
                 float2 outP = minC + i.u0.xy * cells * cell;
                 float2 back = outP / _ScaledScreenParams.xy * 2.0 - 1.0;
                 clip.xy = back * clip.w;
+                if (GutBetween(i.p.xyz, 1.35) > i.u0.w * 0.9) clip = float4(0, 0, -2, 1); // Never over the world inside you.
                 o.p = clip;
                 o.age = i.u0.z;
                 o.seed = i.u0.w;

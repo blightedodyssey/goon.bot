@@ -64,6 +64,8 @@ namespace Gutrot
             }
             Ground.Shift = Vector2.zero; Ground.Steep = 1f; Ground.Water = -99f;
             _meadow = new GameObject("Meadow").AddComponent<Meadow>(); _meadow.Build(7, Evening.All[0], true);
+            // The showcase has its own stage: keep the meadow's scenery out of the film.
+            foreach (Scenery s in _meadow.GetComponentsInChildren<Scenery>(true)) { s.gameObject.SetActive(false); Destroy(s.gameObject); }
             foreach (MeshRenderer r in _meadow.GetComponentsInChildren<MeshRenderer>()) if (r.sharedMaterial == Look.Grass) r.enabled = false; // The painted grass takes over.
             // The painted meadow has no rib arches.
             foreach (Transform t in _meadow.GetComponentsInChildren<Transform>(true))

@@ -225,7 +225,7 @@ namespace Gutrot
         {
             Shader.SetGlobalVector(OrbId, new Vector4(orb.x, orb.y, orb.z, radius));
             Shader.SetGlobalVector("_GutBody", new Vector4(orb.x, orb.y, orb.z, 0f));
-            Color c = Honey.linear * glow;
+            Color c = Honey.linear * (glow * Mathf.Lerp(0.3f, 0.5f, Shader.GetGlobalFloat("_GutRot"))); // Daylight drowns it.
             Shader.SetGlobalVector(GlowId, new Vector4(c.r, c.g, c.b, radius * (3.5f + glow)));
             Shader.SetGlobalFloat(PeekId, peek);
         }
