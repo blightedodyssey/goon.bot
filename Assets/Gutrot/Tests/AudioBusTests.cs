@@ -42,7 +42,7 @@ namespace Gutrot.Tests
         [Test]
         public void EmitFromRingDispatchesCombatNotesAndMoodTransitions()
         {
-            var ring = new Ring();
+            var ring = new Ring(1, false);
             ring.FoeN = 1;
             ring.Foes[0].Live = true;
             ring.Hero.SwingId = 1;

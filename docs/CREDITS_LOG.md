@@ -27,6 +27,7 @@ Kept up to date with every commit, because the jam requires disclosure.
 | 2027-01-01 | Google Gemini (Antigravity), driving Blender 5.3.1 on Google Colab T4 | Modular painted 3D Tooth boss (`BossTooth.fbx`, `tools/blender/boss_tooth_build.py`) with 6 named breakable sub-meshes (`Tooth_Body`, `Tooth_Heart`, `Tooth_Shell`, `Tooth_Skull`, `Tooth_Tongue`, `Tooth_Tail`) and embedded painted textures |
 | 2027-01-01 | Google Gemini (Antigravity) | Decoupled Unity audio event bus & adaptive vertical/horizontal audio manager (`Runtime/Audio/AudioBus.cs`, `AudioManager.cs`), `DungeonPlay.cs` event wiring, and EditMode tests (`Tests/AudioBusTests.cs`) |
 | 2027-01-01 | Google Gemini (Antigravity) | Switch `unity-build.yml` to offline `UNITY_LICENSE` activation for GitHub Actions Unity 6000.7 test/build jobs |
+| 2027-01-01 | Google Gemini (Antigravity) | Fix `Ring` constructor call in `Tests/AudioBusTests.cs` (`new Ring(1, false)`) and verify EditMode tests (238/238) + Linux/Windows Unity 6000.7 builds |
 
 ## Assets
 
