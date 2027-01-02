@@ -24,6 +24,7 @@ Kept up to date with every commit, because the jam requires disclosure.
 | 2027-01-01 | Google Gemini (Antigravity), driving Blender 5.3.1 on Google Colab T4 | Rigged & painted 3D hero model (`Assets/Gutrot/Resources/Models/Hero.fbx`, `tools/blender/hero_build.py`): 1.75 m MPFB2 base body + procedural kimono tunic, 3/4 sleeves, cropped trousers, sash, spiky hair, 3-layer tattered violet petal cloak, sculpted orchids, glowing cores, and painted stylized anime textures |
 | 2027-01-01 | Google Gemini (Antigravity), driving Blender 5.3.1 on Google Colab T4 | Painted 3D Gate 1 bone weapons (`ArmBell.fbx`, `ArmJaw.fbx`, `ArmRib.fbx`, `tools/blender/weapons_build.py`) with embedded cracked ivory bone & tooth enamel textures |
 | 2027-01-01 | Google Gemini (Antigravity), driving Blender 5.3.1 on Google Colab T4 | Painted 3D Tooth enemies (`FoeHinge.fbx`, `FoeNurse.fbx`, `FoeRoller.fbx`, `tools/blender/foes_build.py`) matching `Resources/Paint/foe_*` with embedded painted bone, mushroom, wood, and cracked slate textures |
+| 2027-01-01 | Google Gemini (Antigravity), driving Blender 5.3.1 on Google Colab T4 | Modular painted 3D Tooth boss (`BossTooth.fbx`, `tools/blender/boss_tooth_build.py`) with 6 named breakable sub-meshes (`Tooth_Body`, `Tooth_Heart`, `Tooth_Shell`, `Tooth_Skull`, `Tooth_Tongue`, `Tooth_Tail`) and embedded painted textures |
 
 ## Assets
 
@@ -32,6 +33,7 @@ Kept up to date with every commit, because the jam requires disclosure.
 | `Assets/Gutrot/Resources/Models/Hero.fbx` | Built by `tools/blender/hero_build.py` on an MPFB2 (CC0) 1.75 m base body with embedded painted textures | Original work (MPFB2 base is CC0) |
 | `Assets/Gutrot/Resources/Models/Arm{Bell,Jaw,Rib}.fbx` | Built by `tools/blender/weapons_build.py` with embedded painted bone/enamel textures | Original work |
 | `Assets/Gutrot/Resources/Models/Foe{Hinge,Nurse,Roller}.fbx` | Built by `tools/blender/foes_build.py` with embedded painted textures | Original work |
+| `Assets/Gutrot/Resources/Models/BossTooth.fbx` | Built by `tools/blender/boss_tooth_build.py` (6 named breakable sub-meshes + embedded painted textures) | Original work |
 | `Assets/Gutrot/Resources/Models` | Made by the scripts in `tools/blender` | Original work |
 | `Assets/Gutrot/Resources/Paint` | Painted with Grok image tools from our own prompts and concept pictures, cut out by `tools/cutout.py`. Some flayed versions are composed from our own paintings by `tools/flay.py` | Made for this game. Check xAI's output terms before release |
 | `Assets/Gutrot/Resources/Rooms` | Blocked out in Blender by `tools/rooms/block.py` from our own room plans, painted over with Grok image tools, lined up and sewn by `tools/rooms/fit.py` | Made for this game |
