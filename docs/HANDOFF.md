@@ -36,3 +36,16 @@ No Windows build since the dungeon began. The Intel chip runs the arena at about
 - Unbuilt, untested code is committed only in the local copy `gutrot-deepseek/game`: 12-moves (Grok), 10-ground partial (DeepSeek). 11-join not started. Build and test before merging here.
 - Cloud build file: `.github/workflows/unity-build.yml` (never run; needs the Unity licence secrets).
 - Music: owner judged the first clips not good enough; other agents own music now. `opencode.json` and `AGENTS.md` in `gutrot-grok/out/music` are switched off (`.off`).
+
+## Update January 2, 03:50: `10-ground` + 512 MiB fix landed on `look` & `cloud-build`
+- **Current tip of `look` & `cloud-build`:** `f8e144f` (builds cleanly locally on Unity `6000.7.1f1` for both Windows and Linux; `244/244` EditMode tests pass).
+- **Fixed & merged:**
+  - `9aaf8b3`: fixed `Ring` constructor call in `Assets/Gutrot/Tests/AudioBusTests.cs` (`new Ring(1, false)`).
+  - `f8e144f`: landed `10-ground` (5 grey Tooth room models `tooth_{aqueduct,gate,kitchen,ladder,nursery}`, `IGround`, `RoomBook`, `RoomGround`, `WalkRoomView` + mouth-curtain door transitions, `-dungeon walk`, `F7`/`F8` grid overlay, `WalkPilot`, and 6 `RoomGroundTests` — all 8 rooms pass door-to-door reachability in 15–38 ms) while preserving `AudioBus`/`AudioManager` hooks in `DungeonPlay.cs`.
+  - `f8e144f`: fixed `JAM_RULES.md` 512 MiB per-file violation in `Assets/Gutrot/Editor/PaintImport.cs` (`GetVersion() => 3`, `man_*` `npotScale = ToNearest` + `maxTextureSize = 512`, `Compressed` + Crunch Q75). Windows build verified: `resources.assets.resS` = `429.01 MiB` (`<= 512 MiB`), unpacked `537.00 MiB` (`<= 2 GiB`), Deflate-6 ZIP `227.51 MiB` (`<= 512 MiB`), `192` files (`<= 10,000`). Both `StandaloneWindows64` and `StandaloneLinux64` succeed with `0` errors.
+- **Held (`12-moves`):** Audited `1fa78c3` in `gutrot-deepseek/game` (Quaternius UAL 1 & 2, CC0, ~44 MiB raw). Do **not** merge raw `1fa78c3`: it had 4× `CS0119` shadowing errors, `MoveImport.cs` using `OnPreprocessModel()` instead of `OnPreprocessAnimation()`, a `WeaponMesh()` `int[48]` index crash (needs `72`), per-frame GC in `Springs()`, dead `OnAnimatorIK`, and `BodyView.Max = 48` silently dropping 42/44 clips from `ual2.fbx` (needs `Max = 128` or filtering to `MoveBook`). Held until ready to swap the painted cards for a rigged body (`Hero.fbx` + `Arm*.fbx`).
+- **GitHub Actions cloud CI (`unity-build.yml`):** Still blocked on runner license activation (`Machine bindings don't match` for a workstation `.ulf`). `unity-activation.yml` on `cloud-activation` (`a43e139`) now generates a runner-bound `.alf` (`Unity_v6000.7.1f1.alf`); to enable cloud CI later, either exchange that `.alf` at Unity's manual activation page in a regular browser or switch CI to a password-based Unity ID (non-social login, 2FA off). Local Unity `6000.7.1f1` builds and EditMode tests work offline with zero sign-in.
+- **Next up:**
+  1. `11-join` (connect the rooms from `RoomBook` into a playable dungeon run with foes and doors).
+  2. Live GPU playtest of `-dungeon walk` and Gate 1 grey room.
+  3. Decide whether to wire `Hero.fbx` / `Arm*.fbx` / `Foe*.fbx` / `BossTooth.fbx` directly or land the fixed `12-moves` animation layer first.

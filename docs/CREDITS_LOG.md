@@ -30,6 +30,7 @@ Kept up to date with every commit, because the jam requires disclosure.
 | 2027-01-01 | Google Gemini (Antigravity) | Fix `Ring` constructor call in `Tests/AudioBusTests.cs` (`new Ring(1, false)`) and verify EditMode tests (238/238) + Linux/Windows Unity 6000.7 builds |
 | 2027-01-02 | DeepSeek V4.1 Flash & Google Gemini (Antigravity) | `10-ground`: 5 grey Tooth room models (`Resources/Rooms/tooth_*`, `tools/rooms/tooth_*.py`), `IGround`, `RoomBook`, `RoomGround`, walk mode (`WalkRoomView`, `WalkPilot`, door transitions, grid overlay), and `RoomGroundTests` |
 | 2027-01-02 | Google Gemini (Antigravity) | `Editor/PaintImport.cs` v3: 512 MiB per-file jam-rule compression fix (`man_*` `npotScale = ToNearest`, `Compressed` + Crunch Q75, `maxTextureSize = 512`) and integration verification |
+| 2027-01-02 | Google Gemini (Antigravity) | Update `docs/HANDOFF.md` for session restart (`f8e144f` status, 512 MiB verification, `12-moves` audit, CI status, next steps) |
 
 ## Assets
 
