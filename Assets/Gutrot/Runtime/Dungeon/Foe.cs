@@ -12,7 +12,7 @@ namespace Gutrot
         public FoeMode Mode;
         public Vector2 P, V, Face, Snap, Goal;
         public int Parts, Max, HitId, Bounces;
-        public float Radius, Stun, Down, Wait, ModeT, TellDur, Threat, HealIn, Turned, Enter, Squash, Slow, PullT;
+        public float Radius, Stun, Down, Wait, ModeT, TellDur, Threat, HealIn, Turned, Enter, Squash, Slow, PullT, GroundY;
         public int Swing;
         public bool Live, Attacking, Open, Wet, Goaling, Pinned, Pulled, Gulped, Bite, Immortal;
 
@@ -130,7 +130,8 @@ namespace Gutrot
                     f.P += to / m * Mathf.Min(m, 5.5f * dt);
                     f.Face = to / m;
                 }
-                f.P = Yard.Push(f.P, f.Radius, out _, out _);
+                f.P = ring.Ground.Push(f.P, f.Radius, f.GroundY, out _, out _);
+                f.GroundY = ring.Ground.Height(f.P.x, f.P.y, f.GroundY);
                 f.V = Vector2.zero;
                 f.Mode = f.Kind == FoeKind.Hinge ? FoeMode.Fold : FoeMode.Idle;
                 if (f.Enter <= 0f) f.Goaling = false;
@@ -262,7 +263,7 @@ namespace Gutrot
                 if (f.V.sqrMagnitude < 1f) f.V = f.Face * speed;
                 f.V = f.V.normalized * speed;
                 Vector2 next = f.P + f.V * dt;
-                next = Yard.Push(next, f.Radius, out bool hit, out Vector2 n);
+                next = ring.Ground.Push(next, f.Radius, f.GroundY, out bool hit, out Vector2 n);
                 if (hit && Vector2.Dot(f.V, n) < 0f)
                 {
                     f.V = Vector2.Reflect(f.V, n);
@@ -411,21 +412,24 @@ namespace Gutrot
         {
             if (f.Pinned) { f.V = Vector2.zero; return; }
             float slow = f.Slow > 0.01f ? f.Slow : 1f;
-            Vector2 next = Yard.Push(f.P + f.V * dt * slow, f.Radius, out bool hit, out Vector2 n);
+            float near = ring.Ground.Height(f.P.x, f.P.y, f.GroundY);
+            f.GroundY = near;
+            Vector2 next = ring.Ground.Push(f.P + f.V * dt * slow, f.Radius, near, out bool hit, out Vector2 n);
             if (hit && Vector2.Dot(f.V, n) < 0f)
             {
                 f.V = Vector2.Reflect(f.V, n) * 0.4f;
                 if (f.V.sqrMagnitude > 4f) { f.Stun = Mathf.Max(f.Stun, 0.2f); ring.Say(Note.Bounce, 0, next, n, 0f, 0f); }
             }
-            next = Yard.Slide(f.P, next);
-            if (avoid && Yard.Drops(f.P, next)) { f.V = Vector2.zero; return; }
+            next = ring.Ground.Slide(f.P, next, near);
+            if (avoid && ring.Ground.Drops(f.P, next, near)) { f.V = Vector2.zero; return; }
             f.P = next;
+            f.GroundY = ring.Ground.Height(f.P.x, f.P.y, near);
             f.V = Vector2.MoveTowards(f.V, Vector2.zero, (f.Mode == FoeMode.Stagger ? 6f : 10f) * dt);
         }
 
         static void After(Ring ring, int i, ref Foe f, Vector2 prev)
         {
-            if (f.Stun > 0f && Yard.Drops(prev, f.P))
+            if (f.Stun > 0f && ring.Ground.Drops(prev, f.P, f.GroundY))
             {
                 f.Parts--;
                 f.P = prev;
@@ -433,13 +437,14 @@ namespace Gutrot
                 f.Stun = Mathf.Max(f.Stun, 0.45f);
                 ring.Say(Note.Fall, i, f.P, Vector2.zero, 0f, 0.05f);
             }
-            if (Yard.InPool(f.P.x, f.P.y))
+            if (ring.Ground.InPool(f.P.x, f.P.y))
             {
                 f.V *= 0.9f;
                 if (!f.Wet && f.Stun > 0f) { f.Wet = true; f.Parts--; ring.Say(Note.Fall, i, f.P, Vector2.zero, 0f, 0.05f); }
             }
             else f.Wet = false;
             Separate(ring, i, ref f);
+            f.GroundY = ring.Ground.Height(f.P.x, f.P.y, f.GroundY);
             if (f.Parts <= 0) Die(ring, i, ref f);
             ring.Foes[i] = f;
         }

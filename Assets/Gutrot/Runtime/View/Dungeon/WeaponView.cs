@@ -137,7 +137,7 @@ namespace Gutrot
             }
             _shot.Show(ring.ShotOn && _bone != null);
             if (ring.ShotOn)
-                _shot.transform.position = new Vector3(ring.ShotP.x, 0.35f + Yard.Height(ring.ShotP.x, ring.ShotP.y), ring.ShotP.y);
+                _shot.transform.position = new Vector3(ring.ShotP.x, 0.35f + ring.Ground.Height(ring.ShotP.x, ring.ShotP.y, ring.Hero.GroundY), ring.ShotP.y);
             for (int i = 0; i < ring.Spores.Length; i++)
             {
                 bool on = ring.Spores[i].On && _mint != null;
@@ -145,7 +145,7 @@ namespace Gutrot
                 if (!on) continue;
                 Vector2 p = ring.Spores[i].P;
                 float bob = ring.Spores[i].Mine ? 0.08f : 0.03f;
-                _spore[i].transform.position = new Vector3(p.x, Yard.Height(p.x, p.y) + 0.12f + bob, p.y);
+                _spore[i].transform.position = new Vector3(p.x, ring.Ground.Height(p.x, p.y, ring.Hero.GroundY) + 0.12f + bob, p.y);
                 if (cam != null) _spore[i].Aim(cam, 1f, ring.Spores[i].Mine ? 1.3f : 1f, 1f, 0f, 0f);
             }
             if (cam != null && ring.ShotOn) _shot.Aim(cam, 1f, 1f, 1f, 0f, 0f);
@@ -210,30 +210,30 @@ namespace Gutrot
 
         void Rings(Ring ring)
         {
-            PlaceRing(_shock, ring.ShockOn, ring.ShockP, Mathf.Lerp(0.25f, Feel.ShockRadius, Mathf.Clamp01(ring.ShockAge / 0.4f)), 0.04f);
-            PlaceRing(_pulse, ring.RingPulse > 0.02f, ring.Hero.P, Mathf.Lerp(0.2f, Feel.HaltRadius, 1f - ring.RingPulse), ring.Hero.Feet + 0.03f);
+            PlaceRing(ring, _shock, ring.ShockOn, ring.ShockP, Mathf.Lerp(0.25f, Feel.ShockRadius, Mathf.Clamp01(ring.ShockAge / 0.4f)), 0.04f);
+            PlaceRing(ring, _pulse, ring.RingPulse > 0.02f, ring.Hero.P, Mathf.Lerp(0.2f, Feel.HaltRadius, 1f - ring.RingPulse), ring.Hero.Feet + 0.03f);
             bool bell = ring.Hero.Hand == WeaponKind.Bell && !ring.Hero.Dead;
             float u = Feel.BeatTime > 0f ? Mathf.Clamp01(ring.Beat / Feel.BeatTime) : 0f;
-            PlaceRing(_beat, bell, ring.Hero.P, Mathf.Lerp(1.15f, 0.16f, u), ring.Hero.Feet + 0.03f);
+            PlaceRing(ring, _beat, bell, ring.Hero.P, Mathf.Lerp(1.15f, 0.16f, u), ring.Hero.Feet + 0.03f);
             int shown = 0;
             if (_mark != null)
             {
                 for (int i = 0; i < ring.FoeN && shown < _mark.Length; i++)
                 {
                     if (!Foe.Ripe(ring.Foes[i])) continue;
-                    PlaceRing(_mark[shown], true, ring.Foes[i].P, 0.42f, 0.04f);
+                    PlaceRing(ring, _mark[shown], true, ring.Foes[i].P, 0.42f, 0.04f);
                     shown++;
                 }
-                for (int i = shown; i < _mark.Length; i++) PlaceRing(_mark[i], false, Vector2.zero, 1f, 0f);
+                for (int i = shown; i < _mark.Length; i++) PlaceRing(ring, _mark[i], false, Vector2.zero, 1f, 0f);
             }
         }
 
-        static void PlaceRing(Transform ring, bool on, Vector2 at, float radius, float y)
+        static void PlaceRing(Ring r, Transform ring, bool on, Vector2 at, float radius, float y)
         {
             if (ring == null) return;
             ring.gameObject.SetActive(on);
             if (!on) return;
-            float ground = y > 0.2f ? y : Yard.Height(at.x, at.y) + y;
+            float ground = y > 0.2f ? y : r.Ground.Height(at.x, at.y, r.Hero.GroundY) + y;
             ring.position = new Vector3(at.x, ground, at.y);
             ring.localScale = new Vector3(Mathf.Max(0.05f, radius), 1f, Mathf.Max(0.05f, radius));
         }
@@ -275,7 +275,7 @@ namespace Gutrot
                 _toss.Picture(tex, tex, ring.TossKind == Gullet.Spore ? 0.62f : 0.28f);
             }
             Vector2 p = ring.TossP;
-            _toss.transform.position = new Vector3(p.x, Yard.Height(p.x, p.y) + 0.22f, p.y);
+            _toss.transform.position = new Vector3(p.x, ring.Ground.Height(p.x, p.y, ring.Hero.GroundY) + 0.22f, p.y);
             if (cam == null) return;
             float s = ring.TossKind == Gullet.Spore ? 1.7f : ring.TossKind == Gullet.Stone ? 1.45f : 1f;
             _toss.Aim(cam, 1f, s, s, 0f, 0f);

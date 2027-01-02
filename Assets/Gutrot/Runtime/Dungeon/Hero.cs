@@ -40,6 +40,8 @@ namespace Gutrot
         const float BlinkBeat = Feel.BlinkBeat, RiseBeat = Feel.RiseBeat;
 
         public Vector2 P = new Vector2(0f, 2.2f), V = Vector2.up, Face = Vector2.up, SafeSpot, FallFrom, Aim = Vector2.up;
+        public IGround Ground = Yard.Floor;
+        public float GroundY;
         public int Petals = Full, Slot, Swings, Chain;
         public WeaponKind A = WeaponKind.Rib, B = WeaponKind.Jaw;
         public WeaponKind Hand => Slot == 0 ? A : B;
@@ -65,9 +67,9 @@ namespace Gutrot
         {
             get
             {
-                if (!Falling) return Yard.Height(P.x, P.y) + Air;
+                if (!Falling) return Ground.Height(P.x, P.y, GroundY) + Air;
                 float u = Mathf.Clamp01(FallT / FallTime) * 2f;
-                return u < 1f ? Mathf.Lerp(Yard.Height(FallFrom.x, FallFrom.y), Yard.PoolY - 1.9f, u * u) : Yard.Height(SafeSpot.x, SafeSpot.y);
+                return u < 1f ? Mathf.Lerp(Ground.Height(FallFrom.x, FallFrom.y, GroundY), Yard.PoolY - 1.9f, u * u) : Ground.Height(SafeSpot.x, SafeSpot.y, GroundY);
             }
         }
 
@@ -350,16 +352,17 @@ namespace Gutrot
             Vector2 best = from;
             const int n = Feel.LandSteps;
             float step = dist / n;
+            float near = Ground.Height(from.x, from.y, GroundY);
             for (int i = 1; i <= n; i++)
             {
                 Vector2 raw = from + dir * (step * i);
-                Vector2 p = Yard.Push(raw, Radius, out _, out _);
+                Vector2 p = Ground.Push(raw, Radius, near, out _, out _);
                 if ((p - raw).sqrMagnitude > 0.0004f)
                 {
-                    if (!Yard.Voids(p.x, p.y)) best = p;
+                    if (!Ground.Voids(p.x, p.y)) best = p;
                     break;
                 }
-                if (Yard.Voids(p.x, p.y) || !Yard.Inside(p.x, p.y)) break;
+                if (Ground.Voids(p.x, p.y) || !Ground.Inside(p.x, p.y)) break;
                 best = p;
             }
             return best;
@@ -370,15 +373,16 @@ namespace Gutrot
             if (dist <= 0f || dir.sqrMagnitude < 1e-6f) return from;
             dir.Normalize();
             Vector2 best = from;
+            float near = Ground.Height(from.x, from.y, GroundY);
             int n = Feel.LandSteps;
             float step = dist / n;
             for (int i = 1; i <= n; i++)
             {
                 Vector2 raw = from + dir * (step * i);
-                Vector2 p = Yard.Push(raw, Radius, out bool hit, out _);
+                Vector2 p = Ground.Push(raw, Radius, near, out bool hit, out _);
                 if (hit || (p - raw).sqrMagnitude > 0.0004f) break;
-                if (!Yard.Inside(p.x, p.y) || Yard.Voids(p.x, p.y)) break;
-                if (Yard.Drops(best, p) || Yard.Swallows(best, p)) break;
+                if (!Ground.Inside(p.x, p.y) || Ground.Voids(p.x, p.y)) break;
+                if (Ground.Drops(best, p, near) || Ground.Swallows(best, p, near)) break;
                 best = p;
             }
             return best;
@@ -675,16 +679,19 @@ namespace Gutrot
                 V = Vector2.MoveTowards(V, wish * (cap * scale), Top / Reach * dt);
             }
             if (V.sqrMagnitude > Feel.MaxSpeed * Feel.MaxSpeed) V = V.normalized * Feel.MaxSpeed;
-            Vector2 next = Yard.Push(P + V * dt, Radius, out bool hit, out Vector2 n);
+            float near = Ground.Height(P.x, P.y, GroundY);
+            GroundY = near;
+            Vector2 next = Ground.Push(P + V * dt, Radius, near, out bool hit, out Vector2 n);
             if (hit)
             {
                 float into = Vector2.Dot(V, n);
                 if (into < 0f) V -= n * into;
             }
-            next = Yard.Slide(P, next);
-            if (Yard.Swallows(P, next)) { if (NoFall <= 0f) StartFall(next); else V = Vector2.zero; return; }
-            if (Yard.Drops(P, next)) Air += Yard.Height(P.x, P.y) - Yard.Height(next.x, next.y);
+            next = Ground.Slide(P, next, near);
+            if (Ground.Swallows(P, next, near)) { if (NoFall <= 0f) StartFall(next); else V = Vector2.zero; return; }
+            if (Ground.Drops(P, next, near)) Air += Ground.Height(P.x, P.y, near) - Ground.Height(next.x, next.y, near);
             P = next;
+            GroundY = Ground.Height(P.x, P.y, near);
         }
 
         void StartFall(Vector2 next)
@@ -694,7 +701,7 @@ namespace Gutrot
             FallFrom = P;
             Vector2 away = P - next;
             if (away.sqrMagnitude < 1e-4f) away = -Face;
-            SafeSpot = Yard.Push(P + away.normalized * Feel.FallBack, Radius, out _, out _);
+            SafeSpot = Ground.Push(P + away.normalized * Feel.FallBack, Radius, GroundY, out _, out _);
             Phase = HeroPhase.Idle;
             Open = false;
             Plunging = false;
@@ -713,6 +720,7 @@ namespace Gutrot
             if (u < 1f) return;
             Falling = false;
             P = SafeSpot;
+            GroundY = Ground.Height(SafeSpot.x, SafeSpot.y, GroundY);
             NoFall = Feel.FallSafe;
             Petals--;
             Hurt = Feel.FallHurt;

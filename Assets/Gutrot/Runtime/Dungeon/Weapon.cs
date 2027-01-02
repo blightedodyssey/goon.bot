@@ -109,7 +109,7 @@ namespace Gutrot
                 Vector2 to = ring.Hero.P - f.P;
                 float m = to.magnitude;
                 if (m < Feel.HookGrab) { ring.HookOn = false; return; }
-                f.P = Tow(f.P, to, Feel.HookPull * dt, f.Radius);
+                f.P = Tow(ring.Ground, f.GroundY, f.P, to, Feel.HookPull * dt, f.Radius);
                 f.Stun = 0.12f;
                 f.Pulled = true;
                 f.PullT = 0.2f;
@@ -164,8 +164,8 @@ namespace Gutrot
                     return true;
                 }
             }
-            Vector2 clamped = Yard.Push(ring.HookP, Feel.HookWall, out bool hit, out _);
-            if (hit || !Yard.Inside(ring.HookP.x, ring.HookP.y))
+            Vector2 clamped = ring.Ground.Push(ring.HookP, Feel.HookWall, ring.Hero.GroundY, out bool hit, out _);
+            if (hit || !ring.Ground.Inside(ring.HookP.x, ring.HookP.y))
             {
                 if (ring.HookYank) { ring.HookOn = false; return true; }
                 ring.HookP = clamped;
@@ -175,7 +175,7 @@ namespace Gutrot
             return false;
         }
 
-        static Vector2 Tow(Vector2 from, Vector2 dir, float dist, float radius)
+        static Vector2 Tow(IGround g, float near, Vector2 from, Vector2 dir, float dist, float radius)
         {
             if (dist <= 0f || dir.sqrMagnitude < 1e-6f) return from;
             dir.Normalize();
@@ -185,10 +185,10 @@ namespace Gutrot
             for (int i = 1; i <= n; i++)
             {
                 Vector2 raw = from + dir * (step * i);
-                Vector2 p = Yard.Push(raw, radius, out bool hit, out _);
+                Vector2 p = g.Push(raw, radius, near, out bool hit, out _);
                 if (hit || (p - raw).sqrMagnitude > 0.0004f) break;
-                if (!Yard.Inside(p.x, p.y) || Yard.Voids(p.x, p.y)) break;
-                if (Yard.Drops(best, p) || Yard.Swallows(best, p)) break;
+                if (!g.Inside(p.x, p.y) || g.Voids(p.x, p.y)) break;
+                if (g.Drops(best, p, near) || g.Swallows(best, p, near)) break;
                 best = p;
             }
             return best;
@@ -264,7 +264,7 @@ namespace Gutrot
                 ring.ShotOn = false;
                 return;
             }
-            if (ring.ShotAge > Feel.JawShotLife || !Yard.Inside(ring.ShotP.x, ring.ShotP.y)) ring.ShotOn = false;
+            if (ring.ShotAge > Feel.JawShotLife || !ring.Ground.Inside(ring.ShotP.x, ring.ShotP.y)) ring.ShotOn = false;
         }
 
         public static void Grab(Ring ring, int who)
@@ -336,7 +336,7 @@ namespace Gutrot
             if (!ring.BellOn) return;
             ring.BellAge += dt;
             Vector2 next = ring.BellP + ring.BellV * dt;
-            if (!Yard.Inside(next.x, next.y) || Yard.Voids(next.x, next.y))
+            if (!ring.Ground.Inside(next.x, next.y) || ring.Ground.Voids(next.x, next.y))
             {
                 ring.BellOn = false;
                 return;
@@ -548,8 +548,8 @@ namespace Gutrot
                 }
             }
             ring.TossP = b;
-            Vector2 pushed = Yard.Push(b, Feel.StoneWall, out bool wall, out _);
-            if (wall || !Yard.Inside(pushed.x, pushed.y) || ring.TossAge > Feel.StoneLife) ring.TossOn = false;
+            Vector2 pushed = ring.Ground.Push(b, Feel.StoneWall, ring.Hero.GroundY, out bool wall, out _);
+            if (wall || !ring.Ground.Inside(pushed.x, pushed.y) || ring.TossAge > Feel.StoneLife) ring.TossOn = false;
         }
 
         static void Jaw(Ring ring, float dt)
@@ -566,10 +566,10 @@ namespace Gutrot
                     if (d < best) { best = d; who = i; }
                 }
                 Vector2 dir = ring.TossV.sqrMagnitude > 1e-4f ? ring.TossV.normalized : Vector2.up;
-                Vector2 pushed = Yard.Push(ring.TossP, Feel.JawWall, out bool wall, out _);
+                Vector2 pushed = ring.Ground.Push(ring.TossP, Feel.JawWall, ring.Hero.GroundY, out bool wall, out _);
                 if (who < 0)
                 {
-                    if (wall || !Yard.Inside(pushed.x, pushed.y) || ring.TossAge > Feel.JawFlight) ring.TossOn = false;
+                    if (wall || !ring.Ground.Inside(pushed.x, pushed.y) || ring.TossAge > Feel.JawFlight) ring.TossOn = false;
                     return;
                 }
                 ring.HurtFoe(who, dir, ring.TossPower * 0.65f, HitsOf(ring.TossPower), 0.06f, true, true);
@@ -626,8 +626,8 @@ namespace Gutrot
                 ring.TossOn = false;
                 return;
             }
-            Vector2 pushed = Yard.Push(ring.TossP, Feel.JawWall, out bool wall, out _);
-            if (wall || !Yard.Inside(pushed.x, pushed.y) || ring.TossAge > Feel.BoltLife) ring.TossOn = false;
+            Vector2 pushed = ring.Ground.Push(ring.TossP, Feel.JawWall, ring.Hero.GroundY, out bool wall, out _);
+            if (wall || !ring.Ground.Inside(pushed.x, pushed.y) || ring.TossAge > Feel.BoltLife) ring.TossOn = false;
         }
 
         static float SegDist(Vector2 p, Vector2 a, Vector2 b)

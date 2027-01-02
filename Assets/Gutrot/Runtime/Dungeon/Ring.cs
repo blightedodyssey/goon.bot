@@ -15,6 +15,8 @@ namespace Gutrot
     public sealed class Ring
     {
         public readonly Hero Hero = new Hero();
+        IGround _ground = Yard.Floor;
+        public IGround Ground { get => _ground; set { _ground = value ?? Yard.Floor; Hero.Ground = _ground; } }
         public readonly Foe[] Foes = new Foe[8];
         public readonly Spore[] Spores = new Spore[24];
         public readonly Note[] Notes = new Note[32];
@@ -70,6 +72,7 @@ namespace Gutrot
         public Ring(int seed, bool waves)
         {
             Waves = waves;
+            Hero.Ground = _ground;
             if (seed == 0) seed = 1;
             if (waves) BeginWave();
         }
@@ -142,6 +145,7 @@ namespace Gutrot
             if (FoeN >= Foes.Length) return -1;
             int i = FoeN++;
             Foes[i] = Foe.Spawn(kind, p, Loop);
+            Foes[i].GroundY = Ground.Height(p.x, p.y, 0f);
             return i;
         }
 
@@ -448,7 +452,7 @@ namespace Gutrot
                     Vector2 dir = inward / mag;
                     float hop = Mathf.Min(Feel.PullIn, Mathf.Max(0f, mag - 0.35f));
                     Foe f = Foes[i];
-                    if (hop > 0f) f.P = TowFoe(f.P, dir, hop, f.Radius);
+                    if (hop > 0f) f.P = TowFoe(Ground, f.GroundY, f.P, dir, hop, f.Radius);
                     f.Pulled = true;
                     f.PullT = 0.35f;
                     Foes[i] = f;
@@ -465,7 +469,7 @@ namespace Gutrot
             }
         }
 
-        static Vector2 TowFoe(Vector2 from, Vector2 dir, float dist, float radius)
+        static Vector2 TowFoe(IGround g, float near, Vector2 from, Vector2 dir, float dist, float radius)
         {
             if (dist <= 0f || dir.sqrMagnitude < 1e-6f) return from;
             dir.Normalize();
@@ -475,10 +479,10 @@ namespace Gutrot
             for (int i = 1; i <= n; i++)
             {
                 Vector2 raw = from + dir * (step * i);
-                Vector2 p = Yard.Push(raw, radius, out bool hit, out _);
+                Vector2 p = g.Push(raw, radius, near, out bool hit, out _);
                 if (hit || (p - raw).sqrMagnitude > 0.0004f) break;
-                if (!Yard.Inside(p.x, p.y) || Yard.Voids(p.x, p.y)) break;
-                if (Yard.Drops(best, p) || Yard.Swallows(best, p)) break;
+                if (!g.Inside(p.x, p.y) || g.Voids(p.x, p.y)) break;
+                if (g.Drops(best, p, near) || g.Swallows(best, p, near)) break;
                 best = p;
             }
             return best;
@@ -603,7 +607,7 @@ namespace Gutrot
             if (i < 0) return;
             Foe f = Foes[i];
             Vector2 inward = from.sqrMagnitude > 1e-4f ? -from.normalized : Vector2.down;
-            f.Goal = Yard.Push(from + inward * 1.5f, f.Radius, out _, out _);
+            f.Goal = Ground.Push(from + inward * 1.5f, f.Radius, Ground.Height(from.x, from.y, 0f), out _, out _);
             f.Goaling = true;
             f.Enter = 0.6f;
             f.Attacking = false;

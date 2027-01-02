@@ -16,6 +16,18 @@ namespace Gutrot
         ArenaView _arena;
         GreyRoomView _greyView;
         GreyReadout _readout;
+        WalkRoomView _walkView;
+        MouthCurtain _mouth;
+        WalkPilot _walkBot;
+        RoomGround _walkGround;
+        RoomGroundBuilder _nextBuilder;
+        int _roomIdx, _entryDoor;
+        bool _walk, _gridOn;
+        enum DoorStep : byte { None, Closing, Opening, WalkIn }
+        DoorStep _step;
+        float _stepT;
+        Vector2 _walkInDir;
+        bool _stepFromDoor;
         PetalBar _petals;
         DungeonPilot _bot;
         float _pilotFor, _real, _msSum;
@@ -37,6 +49,7 @@ namespace Gutrot
         float _audioStepClock;
         const string HelpLine = "Hold right mouse to swallow, again to spit. Swallow and dodge blasts down. Space dodges, twice blinks. Attack in the air plunges.";
         const string GreyLine = "F1 boxes/cards  F2 roller  F3 nurse  F4 hinge  F5 clear  F6 camera  R restart.  Right mouse swallows, Space dodges.";
+        const string WalkLine = "Walk to a door to cross.  F7 next room  F8 grid  F10 quit.";
 
         public static void Begin()
         {
@@ -49,9 +62,12 @@ namespace Gutrot
             int seed = (int)DungeonHands.Arg("-seed", (EnvironmentTick() & 0xffff));
             if (seed == 0) seed = 1;
             _pilotFor = DungeonHands.Arg("-pilot", 0f);
-            _grey = DungeonHands.Text("-dungeon") == "grey";
+            string dMode = DungeonHands.Text("-dungeon");
+            _grey = dMode == "grey";
+            _walk = dMode == "walk";
             _showMoves = DungeonHands.Text("-show") == "moves";
             Yard.Use(_grey ? YardLayout.Grey : YardLayout.Arena);
+            Yard.UseGround(null);
             var camGo = new GameObject("Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
             camGo.AddComponent<AudioListener>();
@@ -65,7 +81,7 @@ namespace Gutrot
             Shader.SetGlobalFloat("_GutWaterY", Yard.PoolY + 0.14f * Mathf.Sin(DungeonEye.Pitch * Mathf.Deg2Rad));
             Fx.Build(transform);
             Fx.EnterDungeon();
-            _ring = new Ring(seed, !_grey && !_showMoves);
+            _ring = new Ring(seed, !_grey && !_walk && !_showMoves);
             if (_grey)
             {
                 Grey.Start(_ring);
@@ -73,6 +89,12 @@ namespace Gutrot
                 _greyView.Build();
                 _greyView.Bind(_ring);
                 _eye.Bind(null);
+            }
+            else if (_walk)
+            {
+                _mouth = camGo.AddComponent<MouthCurtain>();
+                _mouth.Build(cam);
+                EnterWalkRoom(0, false);
             }
             else
             {
@@ -96,12 +118,12 @@ namespace Gutrot
             _foes.Build();
             _arms = cardParent.gameObject.AddComponent<WeaponView>();
             _arms.Build();
-            if (!_grey)
+            if (!_grey && !_walk)
             {
                 _petals = camGo.AddComponent<PetalBar>();
                 _petals.Build();
             }
-            else
+            else if (_grey)
             {
                 var read = new GameObject("GreyReadout");
                 read.transform.SetParent(transform, false);
@@ -112,8 +134,16 @@ namespace Gutrot
             if (_pilotFor > 0f && !_showMoves)
             {
                 QualitySettings.vSyncCount = 0;
-                _bot = new DungeonPilot();
-                _pilotFor = DungeonPilot.Span(_pilotFor);
+                if (_walk)
+                {
+                    _walkBot = new WalkPilot(_pilotFor);
+                    _walkBot.OnEnter(RoomBook.All[_roomIdx], _walkGround, _entryDoor, false);
+                }
+                else
+                {
+                    _bot = new DungeonPilot();
+                    _pilotFor = DungeonPilot.Span(_pilotFor);
+                }
             }
             else
             {
@@ -150,6 +180,12 @@ namespace Gutrot
                 return;
             }
             HelpTick();
+            if (_walk)
+            {
+                WalkUpdate(key);
+                if (key != null && key.f10Key.wasPressedThisFrame) Application.Quit();
+                return;
+            }
             DungeonWant want = _bot != null ? _bot.Think(_ring, _real) : DungeonHands.Read(_eye.Cam, _ring.Hero.P, _ring.Hero.Feet);
             if (_grey && key != null) GreyKeys(key);
             _ring.Tick(want, _real);
@@ -209,6 +245,156 @@ namespace Gutrot
                     SaveShot();
                 }
             }
+        }
+
+        void EnterWalkRoom(int index, bool fromDoor)
+        {
+            _roomIdx = ((index % RoomBook.All.Length) + RoomBook.All.Length) % RoomBook.All.Length;
+            RoomInfo info = RoomBook.All[_roomIdx];
+            if (_walkView != null)
+            {
+                Destroy(_walkView.gameObject);
+                _walkView = null;
+            }
+            if (_nextBuilder != null && _nextBuilder.Ground.Name == info.Name)
+            {
+                _nextBuilder.Finish();
+                _walkGround = _nextBuilder.Ground;
+                _nextBuilder = null;
+            }
+            else
+            {
+                _walkGround = RoomBook.MakeGround(info);
+            }
+            _ring.Ground = _walkGround;
+            Yard.UseGround(_walkGround);
+            _walkView = WalkRoomView.Make(info, _walkGround, transform, _gridOn);
+            _eye.BindBounds(_walkView.Centre, _walkView.Wide);
+
+            _entryDoor = 0;
+            Hero h = _ring.Hero;
+            h.Calm();
+            h.Dead = false;
+            h.Falling = false;
+            h.V = Vector2.zero;
+            if (_walkGround.DoorCount > 0 && _walkGround.DoorOk(0))
+            {
+                RoomDoor d0 = _walkGround.DoorInfo(0);
+                h.P = _walkGround.DoorAt(0);
+                h.GroundY = _walkGround.DoorHeight(0);
+                h.Face = d0.In.sqrMagnitude > 1e-4f ? d0.In.normalized : Vector2.up;
+                h.Aim = h.Face;
+                _walkInDir = h.Face;
+            }
+            else
+            {
+                h.P = info.Start;
+                h.GroundY = _walkGround.Height(info.Start.x, info.Start.y, info.StartY);
+                h.Face = Vector2.up;
+                h.Aim = Vector2.up;
+                _walkInDir = Vector2.up;
+            }
+            h.SafeSpot = h.P;
+            h.FallFrom = h.P;
+            _eye.Snap();
+
+            int nextIdx = (_roomIdx + 1) % RoomBook.All.Length;
+            RoomInfo nextInfo = RoomBook.All[nextIdx];
+            _nextBuilder = new RoomGroundBuilder(nextInfo.Name, RoomBook.Bytes(nextInfo.Name), nextInfo.Doors);
+            if (_walkBot != null) _walkBot.OnEnter(info, _walkGround, _entryDoor, fromDoor);
+        }
+
+        void StartDoorTransition(bool fromDoor)
+        {
+            if (_step != DoorStep.None) return;
+            _step = DoorStep.Closing;
+            _stepT = 0f;
+            _stepFromDoor = fromDoor;
+            _ring.Hero.V = Vector2.zero;
+        }
+
+        void WalkUpdate(Keyboard key)
+        {
+            if (_nextBuilder != null) _nextBuilder.Step();
+            if (key != null)
+            {
+                if (key.f7Key.wasPressedThisFrame) StartDoorTransition(false);
+                if (key.f8Key.wasPressedThisFrame)
+                {
+                    _gridOn = !_gridOn;
+                    if (_walkView != null) _walkView.SetGrid(_gridOn);
+                }
+            }
+
+            DungeonWant want = default;
+            if (_step == DoorStep.Closing)
+            {
+                _stepT += _real;
+                float u = Mathf.Clamp01(_stepT / 0.25f);
+                if (_mouth != null) _mouth.SetClosed(u);
+                if (_stepT >= 0.25f)
+                {
+                    EnterWalkRoom(_roomIdx + 1, _stepFromDoor);
+                    _step = DoorStep.Opening;
+                    _stepT = 0f;
+                }
+            }
+            else if (_step == DoorStep.Opening)
+            {
+                _stepT += _real;
+                float u = 1f - Mathf.Clamp01(_stepT / 0.35f);
+                if (_mouth != null) _mouth.SetClosed(u);
+                if (_stepT >= 0.35f)
+                {
+                    if (_mouth != null) _mouth.SetClosed(0f);
+                    _step = DoorStep.WalkIn;
+                    _stepT = 0f;
+                }
+            }
+            else if (_step == DoorStep.WalkIn)
+            {
+                _stepT += _real;
+                want.Move = Yard.ScreenMove(_walkInDir);
+                want.Aim = _walkInDir;
+                if (_stepT >= 0.5f) _step = DoorStep.None;
+            }
+            else
+            {
+                bool teleport = false;
+                want = _walkBot != null
+                    ? _walkBot.Think(_ring, _walkGround, _real, out teleport)
+                    : DungeonHands.Read(_eye.Cam, _ring.Hero.P, _ring.Hero.Feet);
+                if (teleport)
+                {
+                    _walkBot.OnTeleportSkipped();
+                    if (!_walkBot.Done) EnterWalkRoom(_roomIdx + 1, false);
+                    want = default;
+                }
+                else
+                {
+                    Vector2 wishWorld = Yard.FromScreen(Vector2.ClampMagnitude(want.Move, 1f));
+                    if (wishWorld.sqrMagnitude > 0.09f && _walkGround != null)
+                    {
+                        Vector2 wishDir = wishWorld.normalized;
+                        for (int i = 0; i < _walkGround.DoorCount; i++)
+                        {
+                            if (!_walkGround.DoorOk(i)) continue;
+                            if ((_ring.Hero.P - _walkGround.DoorAt(i)).magnitude > 1.0f) continue;
+                            RoomDoor d = _walkGround.DoorInfo(i);
+                            if (Vector2.Dot(wishDir, -d.In) > 0.3f)
+                            {
+                                StartDoorTransition(true);
+                                want = default;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            _ring.Tick(want, _real);
+            _hero.Sync(_ring, _real, _ring.Scaled);
+            _arms.Sync(_ring);
         }
 
         void GreyKeys(Keyboard key)
@@ -271,7 +457,7 @@ namespace Gutrot
             if (_age <= 20f)
             {
                 if (_helpOn) return;
-                _help.Text = _grey ? GreyLine : HelpLine;
+                _help.Text = _walk ? WalkLine : _grey ? GreyLine : HelpLine;
                 _helpOn = true;
             }
             else if (_helpOn)
@@ -299,7 +485,7 @@ namespace Gutrot
                 _gui = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontSize = 16 };
                 _gui.normal.textColor = Look.Butter;
             }
-            GUI.Label(new Rect(0f, 12f, Screen.width, 32f), _grey ? GreyLine : HelpLine, _gui);
+            GUI.Label(new Rect(0f, 12f, Screen.width, 32f), _walk ? WalkLine : _grey ? GreyLine : HelpLine, _gui);
         }
 
         void Feel()

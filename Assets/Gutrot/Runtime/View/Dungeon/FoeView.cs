@@ -83,9 +83,9 @@ namespace Gutrot
                 }
                 _slot[i].Appear = Mathf.Min(1f, _slot[i].Appear + real / FadeIn);
                 float tall = Tall(f.Kind);
-                float sink = Yard.InPool(f.P.x, f.P.y) ? tall * PoolSink : 0f;
+                float sink = ring.Ground.InPool(f.P.x, f.P.y) ? tall * PoolSink : 0f;
                 float lift = f.Kind == FoeKind.Hinge && f.Mode == FoeMode.Fold ? 0.02f : 0f;
-                _slot[i].Body.transform.position = new Vector3(f.P.x, Yard.Height(f.P.x, f.P.y) - sink + lift, f.P.y);
+                _slot[i].Body.transform.position = new Vector3(f.P.x, ring.Ground.Height(f.P.x, f.P.y, f.GroundY) - sink + lift, f.P.y);
             }
         }
 

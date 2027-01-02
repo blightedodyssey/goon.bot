@@ -13,8 +13,12 @@ namespace Gutrot
         float _size = Feel.CamSize;
         int _sizeStep;
         PaintedRoom _room;
+        Vector3 _boundsCentre;
+        float _boundsWide;
+        bool _hasBounds;
 
-        public void Bind(PaintedRoom room) { _room = room; }
+        public void Bind(PaintedRoom room) { _room = room; _hasBounds = false; }
+        public void BindBounds(Vector3 centre, float wide) { _room = null; _boundsCentre = centre; _boundsWide = wide; _hasBounds = wide > 0f; }
 
         public void Build(Camera cam)
         {
@@ -65,12 +69,24 @@ namespace Gutrot
             if (!_have) { _focus = want; _have = true; }
             else _focus = Vector3.Lerp(_focus, want, 1f - Mathf.Exp(-Mathf.Max(0f, scaled) / Feel.CamLag));
             _kick = Vector3.Lerp(_kick, Vector3.zero, 1f - Mathf.Exp(-Mathf.Max(0f, scaled) / Feel.CamKickDecay));
-            Vector3 focus = _room != null ? _room.Hold(_focus, _size * 2f, Cam.aspect) : _focus;
+            Vector3 focus = _room != null ? _room.Hold(_focus, _size * 2f, Cam.aspect)
+                : _hasBounds ? HoldBounds(_focus, _boundsCentre, _boundsWide, _size * 2f, Cam.aspect)
+                : _focus;
             Quaternion rot = Quaternion.Euler(Pitch, Yaw, 0f);
             Vector3 fwd = rot * Vector3.forward;
             transform.rotation = rot;
             transform.position = focus - fwd * Back + _kick;
             Look.Frame(new Vector3(p.x, feet + 0.45f, p.y), 0.85f, 0.45f, 0f);
+        }
+
+        static Vector3 HoldBounds(Vector3 focus, Vector3 centre, float wide, float height, float aspect)
+        {
+            Quaternion eye = Quaternion.Euler(Pitch, Yaw, 0f);
+            Vector3 r = eye * Vector3.right, u = eye * Vector3.up, d = focus - centre;
+            float x = Vector3.Dot(d, r), y = Vector3.Dot(d, u);
+            float mx = Mathf.Max(0f, wide * 0.5f - height * aspect * 0.5f - 0.3f);
+            float my = Mathf.Max(0f, wide * 9f / 32f - height * 0.5f - 0.3f);
+            return focus + r * (Mathf.Clamp(x, -mx, mx) - x) + u * (Mathf.Clamp(y, -my, my) - y);
         }
     }
 }

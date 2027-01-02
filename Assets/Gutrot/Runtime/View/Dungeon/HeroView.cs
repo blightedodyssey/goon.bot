@@ -310,7 +310,7 @@ namespace Gutrot
             _lastP = h.P;
             _hadP = true;
             Dust(h, real);
-            float sink = Yard.InPool(h.P.x, h.P.y) && !h.Falling ? PoolSink : 0f;
+            float sink = ring.Ground.InPool(h.P.x, h.P.y) && !h.Falling ? PoolSink : 0f;
             transform.position = new Vector3(h.P.x, h.Feet - sink, h.P.y);
         }
 
