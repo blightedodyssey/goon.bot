@@ -25,6 +25,7 @@ Kept up to date with every commit, because the jam requires disclosure.
 | 2027-01-01 | Google Gemini (Antigravity), driving Blender 5.3.1 on Google Colab T4 | Painted 3D Gate 1 bone weapons (`ArmBell.fbx`, `ArmJaw.fbx`, `ArmRib.fbx`, `tools/blender/weapons_build.py`) with embedded cracked ivory bone & tooth enamel textures |
 | 2027-01-01 | Google Gemini (Antigravity), driving Blender 5.3.1 on Google Colab T4 | Painted 3D Tooth enemies (`FoeHinge.fbx`, `FoeNurse.fbx`, `FoeRoller.fbx`, `tools/blender/foes_build.py`) matching `Resources/Paint/foe_*` with embedded painted bone, mushroom, wood, and cracked slate textures |
 | 2027-01-01 | Google Gemini (Antigravity), driving Blender 5.3.1 on Google Colab T4 | Modular painted 3D Tooth boss (`BossTooth.fbx`, `tools/blender/boss_tooth_build.py`) with 6 named breakable sub-meshes (`Tooth_Body`, `Tooth_Heart`, `Tooth_Shell`, `Tooth_Skull`, `Tooth_Tongue`, `Tooth_Tail`) and embedded painted textures |
+| 2027-01-01 | Google Gemini (Antigravity) | Decoupled Unity audio event bus & adaptive vertical/horizontal audio manager (`Runtime/Audio/AudioBus.cs`, `AudioManager.cs`), `DungeonPlay.cs` event wiring, and EditMode tests (`Tests/AudioBusTests.cs`) |
 
 ## Assets
 

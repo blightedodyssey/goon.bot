@@ -32,6 +32,9 @@ namespace Gutrot
         bool _showMoves;
         int _showSlot = -1;
         string _showLabel = "";
+        AudioMood _audioMood;
+        int _audioSwingId;
+        float _audioStepClock;
         const string HelpLine = "Hold right mouse to swallow, again to spit. Swallow and dodge blasts down. Space dodges, twice blinks. Attack in the air plunges.";
         const string GreyLine = "F1 boxes/cards  F2 roller  F3 nurse  F4 hinge  F5 clear  F6 camera  R restart.  Right mouse swallows, Space dodges.";
 
@@ -52,6 +55,8 @@ namespace Gutrot
             var camGo = new GameObject("Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
             camGo.AddComponent<AudioListener>();
+            gameObject.AddComponent<AudioManager>();
+            AudioBus.ZoneEntered(_grey ? "grey_room" : "arena");
             _eye = camGo.AddComponent<DungeonEye>();
             _eye.Build(cam);
             Look.Build(cam, transform);
@@ -299,6 +304,7 @@ namespace Gutrot
 
         void Feel()
         {
+            AudioBus.EmitFromRing(_ring, false, ref _audioMood, ref _audioSwingId, ref _audioStepClock, Time.deltaTime);
             bool quiet = true;
             for (int f = 0; f < _ring.FoeN; f++) if (_ring.Foes[f].Live) quiet = false;
             bool bowed = false;
